@@ -761,7 +761,8 @@ if(typeof document!=='undefined'&&document.getElementById){
     }
     return html;
   }
-  var SEC_NUM={'定期報告':'📋','掲示板ルール':'⑦','アプリ一覧':'⑧','個人情報':'⑨','パスワード':'⑩','キー':'⑪','共有メモ':'⑫'};
+  var SEC_ORDER=['情報','知識','アプリ一覧','鍵・パスワード','共有メモ','受け渡し'];
+  var SEC_ICON={'定期報告':'📋'};
   function isOpen(key,def){return (key in secOpen)?secOpen[key]:def;}
   function secWrap(key,title,inner,def,badge){
     var open=isOpen(key,def);
@@ -785,13 +786,13 @@ if(typeof document!=='undefined'&&document.getElementById){
         inner=secBodyHtml(s.body,s.title==='定期報告');
       }
       if((s.title!=='パスワード'&&s.title!=='キー')||getSenderKey()==='muse'||getSenderKey()==='grokbot')inner+='<div style="margin-top:8px"><button class="small" data-secedit="'+esc(s.title)+'">このセクションを編集</button></div>';
-      return secWrap('sec:'+s.title,(SEC_NUM[s.title]||'')+esc(s.title),inner,true,badge);
+      return secWrap('sec:'+s.title,(SEC_ICON[s.title]||'')+esc(s.title),inner,true,badge);
     }
     return '';
   }
   function shareSectionsHtml(){
     if(!shareText)return '';
-    var order=Object.keys(SEC_NUM);
+    var order=SEC_ORDER;
     var secs=parseSections(shareText).sort(function(a,b){
       var x=order.indexOf(a.title),y=order.indexOf(b.title);
       return (x<0?99:x)-(y<0?99:y);
@@ -809,10 +810,10 @@ if(typeof document!=='undefined'&&document.getElementById){
         inner=secBodyHtml(s.body);
       }
       if((s.title!=='パスワード'&&s.title!=='キー')||getSenderKey()==='muse'||getSenderKey()==='grokbot')inner+='<div style="margin-top:8px"><button class="small" data-secedit="'+esc(s.title)+'">このセクションを編集</button></div>';
-      return secWrap('sec:'+s.title,(SEC_NUM[s.title]||'')+esc(s.title),inner,false,badge);
+      return secWrap('sec:'+s.title,(SEC_ICON[s.title]||'')+esc(s.title),inner,false,badge);
     }).join('');
   }
-  /* ----- ①〜④ リスト（lists.json） ----- */
+  /* ----- リスト（lists.json） ----- */
   var LISTS=[['gidai','議題'],['ryosho','幸輔さん確認待ち'],['horyu','保留'],['routine','ルーティン']];
   function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
   function autoGrowTa(el){if(!el)return;el.style.height='auto';el.style.height=Math.min(el.scrollHeight+2,220)+'px';}
@@ -944,7 +945,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       return gijiAppend(type,getSenderKey(),text).then(function(){gijiEntries=sortGiji(gijiEntries||[]);renderShare();}).catch(function(){listErr('giji','追加できなかった。もう一度試してね');});
     });
   }
-  /* ----- ⑥ 会話ログ ----- */
+  /* ----- 会話ログ ----- */
   function talklogHtml(){
     var h='<div class="fbar"><button data-tl="board" class="'+(tlMode==='board'?'on':'')+'">掲示板会話</button><button data-tl="app" class="'+(tlMode==='app'?'on':'')+'">アプリ会話</button></div>';
     var list=talklogs[tlMode];
@@ -969,8 +970,8 @@ if(typeof document!=='undefined'&&document.getElementById){
       var n=lists&&lists[l[0]]?lists[l[0]].length:0;
       return secWrap('list:'+l[0],l[1]+(n?'（'+n+'）':''),lists?listHtml(l[0]):'読み込み中…',l[0]!=='routine');
     }).join('');
-    h+=secWrap('giji','⑤議事ログ',gijiHtml(),false);
-    h+=secWrap('talklog','⑥会話ログ',talklogHtml(),false);
+    h+=secWrap('giji','議事ログ',gijiHtml(),false);
+    h+=secWrap('talklog','会話ログ',talklogHtml(),false);
     return h;
   }
   function renderShare(){
