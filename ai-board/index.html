@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- r311 -->
+<!-- r312 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -813,7 +813,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     }).join('');
   }
   /* ----- ①〜④ リスト（lists.json） ----- */
-  var LISTS=[['irai','①依頼'],['gidai','②議題'],['ryosho','③了承'],['horyu','④保留'],['routine','ルーティン']];
+  var LISTS=[['gidai','議題'],['ryosho','幸輔さん確認待ち'],['horyu','保留'],['routine','ルーティン']];
   function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
   function autoGrowTa(el){if(!el)return;el.style.height='auto';el.style.height=Math.min(el.scrollHeight+2,220)+'px';}
   function listHtml(key){
@@ -884,7 +884,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     var li=findIn(localBlank[key],id);
     if(li>=0){localBlank[key].splice(li,1);renderShare();return;}
     if(!id)return;
-    var done=null,who=getSenderKey(),label={irai:'依頼',gidai:'議題',ryosho:'了承',horyu:'保留',routine:'ルーティン'}[key];
+    var done=null,who=getSenderKey(),label={gidai:'議題',ryosho:'幸輔さん確認待ち',horyu:'保留',routine:'ルーティン'}[key];
     chainOp(function(){
       return listsOp(function(o){var k=findIn(o[key],id);if(k>=0){done=o[key][k];o[key].splice(k,1);}},'共有リストの完了').then(function(){
         renderShare();
@@ -905,7 +905,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     var it=lists&&lists.ryosho[findIn(lists.ryosho,id)];if(!it)return;
     setTab('chat');
     var ta=$('ta');if(!ta)return;
-    ta.value=(WHO[it.by]||'')+'へ：【了承】'+it.text+'への回答：\n';
+    ta.value=(WHO[it.by]||'')+'へ：【確認待ち】'+it.text+'への回答：\n';
     ta.focus();
     try{ta.setSelectionRange(ta.value.length,ta.value.length);}catch(e){}
   }
