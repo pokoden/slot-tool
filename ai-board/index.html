@@ -763,7 +763,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       return '<div class="kvrow"><span class="k">'+esc(r.k)+'</span><span class="v">'+esc(r.v)+'</span><button class="cpbtn" data-copy="'+esc(r.v)+'">コピー</button></div>';
     }).join('');
   }
-  var REPORT_SUBS=['天気報告','イベント報告','立ち回り報告','生活報告'];
+  var REPORT_SUBS=['生活報告','天気報告','イベント報告','立ち回り報告　暫定版','立ち回り報告　完成版'];
   var subHashNow={};
   function subHashOf(s){var h=5381;for(var i=0;i<s.length;i++){h=((h<<5)+h+s.charCodeAt(i))|0;}return 'h'+(h>>>0);}
   function seenSubsMap(){try{return JSON.parse(localStorage.getItem('kbSeenSubs')||'{}');}catch(e){return{};}}
