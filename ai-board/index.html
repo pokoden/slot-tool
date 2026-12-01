@@ -1000,7 +1000,6 @@ if(typeof document!=='undefined'&&document.getElementById){
       return secWrap('list:'+l[0],l[1]+(n?'（'+n+'）':''),lists?listHtml(l[0]):'読み込み中…',l[0]!=='routine');
     }).join('');
     h+=secWrap('giji','議事ログ',gijiHtml(),false);
-    h+=secWrap('talklog','会話ログ',talklogHtml(),false);
     return h;
   }
   function renderShare(){
@@ -1061,7 +1060,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   }
   function loadShareFrame(){
     if(!getTok())return;
-    loadSecTimes();loadLists();loadGiji();loadTalklogs();
+    loadSecTimes();loadLists();loadGiji();
     apiGetJson('share.md',null).then(function(r){
       shareText=b64ToUtf8(r.json.content);
       shareSha=r.json.sha;
