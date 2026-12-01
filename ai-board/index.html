@@ -748,7 +748,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         var det=[];
         while(i+1<lines.length&&/^\u3000/.test(lines[i+1])&&lines[i+1].trim()){det.push(lines[i+1].trim());i++;}
         if(det.length){
-          var dkey=curReg+'|'+t,openD=!!wdOpen[dkey];
+          var dkey=curReg+'|'+t,openD=wdOpen[dkey]!==false;
           html+='<div class="wday" data-wday="1" data-wkey="'+esc(dkey)+'">'+renderBody(t)+' <span class="wmark">'+(openD?'\u25BE':'\u25B8')+'</span></div>'
             +'<div class="wdet" style="display:'+(openD?'block':'none')+'">'+det.map(function(d){return '<div>'+renderBody(d)+'</div>';}).join('')+'</div>';
           continue;
