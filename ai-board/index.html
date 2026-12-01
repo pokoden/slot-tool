@@ -42,8 +42,12 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .sec-b h3{margin:12px 0 6px;font-size:15px}
 .sub-h{display:block;width:100%;text-align:left;border:none;border-top:1px solid #eee;border-radius:0;background:#fff;color:#222;font-size:15px;font-weight:bold;padding:10px 4px;cursor:pointer}
 .wday{cursor:pointer}
-.wdet{margin:2px 0 8px 14px;color:#444;font-size:14px;line-height:1.7}
-.wmark{color:#888;font-size:12px}
+.wreg{cursor:pointer}
+.wsp{height:0.8em}
+.sec-b h4{margin:10px 0 4px;font-size:14px}
+.bubble h4{margin:8px 0 4px;font-size:14px}
+.wdet{margin:2px 0 8px 14px;color:#222;font-size:14px;line-height:1.7}
+.wmark{color:#222;font-size:12px}
 .kvrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eee;font-size:15px}
 .kvrow .k{flex:0 0 88px;font-weight:bold}
 .kvrow .v{flex:1;word-break:break-all;font-family:ui-monospace,Menlo,monospace}
@@ -294,8 +298,8 @@ function renderBody(text){
   var GHRE='https://github\\.com/pokoden/slot-data/blob/main/(ai-board/files/[A-Za-z0-9._%/-]+)';
   t=t.replace(new RegExp('!?\\[([^\\]]*)\\]\\('+GHRE+'\\)','g'),function(m,name,path){return put(ghMediaHtml(path,name));});
   t=t.replace(new RegExp(GHRE,'g'),function(m,path){return put(ghMediaHtml(path,''));});
-  t=t.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,function(m,alt,url){return put('<img src="'+url+'" alt="'+esc(alt)+'" loading="lazy">');});
-  t=t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,function(m,txt,url){return put('<a href="'+url+'" target="_blank" rel="noopener">'+txt+'</a>');});
+  t=t.replace(/!\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g,function(m,alt,url){return put('<img src="'+url+'" alt="'+esc(alt)+'" loading="lazy">');});
+  t=t.replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g,function(m,txt,url){return put('<a href="'+url+'" target="_blank" rel="noopener">'+txt+'</a>');});
   t=t.replace(/https?:\/\/(?:www\.)?youtube\.com\/(?:watch\?v=|shorts\/)([A-Za-z0-9_-]{11})|https?:\/\/youtu\.be\/([A-Za-z0-9_-]{11})/g,function(m,a,b){var id=a||b;return put('<span class="yt"><iframe src="https://www.youtube.com/embed/'+id+'" frameborder="0" allowfullscreen loading="lazy"></iframe></span>');});
   t=t.replace(/https?:\/\/[^\s<>"']+\.(?:mp4|webm|mov)(\?[^\s<>"']*)?/gi,function(m){return put('<video src="'+m+'" controls preload="metadata" playsinline></video>');});
   t=t.replace(/https?:\/\/[^\s<>"']+\.(?:jpg|jpeg|png|gif|webp)(\?[^\s<>"']*)?/gi,function(m){return put('<img src="'+m+'" alt="" loading="lazy">');});
@@ -709,21 +713,44 @@ if(typeof document!=='undefined'&&document.getElementById){
     $('tokCtl').innerHTML=getTok()?'<button class="small" id="delTok">トークン削除</button>':'';
   }
   /* ----- 共有 ----- */
-  function renderShareMd(text){
+  var wdOpen={};
+  function renderShareMd(text,regCtx){
     var lines=String(text||'').split('\n'),html='';
     var isDay=function(t){return /^\d{1,2}\/\d{1,2}\([日月火水木金土]\)/.test(t);};
+    var curReg=regCtx||'',lastBlank=false;
     for(var i=0;i<lines.length;i++){
       var t=lines[i].trim();
-      if(!t)continue;
+      if(!t){
+        if(html&&!lastBlank){html+='<div class="wsp"></div>';lastBlank=true;}
+        continue;
+      }
+      lastBlank=false;
+      if(/^####\s/.test(t)){html+='<h4>'+esc(t.replace(/^####\s+/,''))+'</h4>';continue;}
       if(/^# /.test(t)){html+='<h2>'+esc(t.slice(2))+'</h2>';continue;}
       if(/^## /.test(t)){html+='<h3>'+esc(t.slice(3))+'</h3>';continue;}
       if(/^- /.test(t)){html+='<div>・'+renderBody(t.slice(2))+'</div>';continue;}
+      if(t.charAt(0)==='▼'){
+        var regName=t.replace(/^▼/,'').replace(/\*\*/g,'').trim();
+        curReg=regName;
+        var rkey='reg:'+regName,inner=[],j=i+1;
+        while(j<lines.length){
+          var u=lines[j].trim();
+          if(!u||u.charAt(0)==='▼'||/^\**今日の詳しく/.test(u))break;
+          inner.push(lines[j]);j++;
+        }
+        var openR=!!wdOpen[rkey];
+        html+='<div class="wreg" data-wreg="'+esc(rkey)+'">'+renderBody(t)+' <span class="wmark">'+(openR?'\u25BE':'\u25B8')+'</span></div>'
+          +'<div class="wregdet" style="display:'+(openR?'block':'none')+'">'+renderShareMd(inner.join('\n'),regName)+'</div>';
+        i=j-1;
+        continue;
+      }
       if(isDay(t)){
         var det=[];
         while(i+1<lines.length&&/^\u3000/.test(lines[i+1])&&lines[i+1].trim()){det.push(lines[i+1].trim());i++;}
         if(det.length){
-          html+='<div class="wday" data-wday="1">'+renderBody(t)+' <span class="wmark">\u25B8</span></div>'
-            +'<div class="wdet" style="display:none">'+det.map(function(d){return '<div>'+renderBody(d)+'</div>';}).join('')+'</div>';
+          var dkey=curReg+'|'+t,openD=!!wdOpen[dkey];
+          html+='<div class="wday" data-wday="1" data-wkey="'+esc(dkey)+'">'+renderBody(t)+' <span class="wmark">'+(openD?'\u25BE':'\u25B8')+'</span></div>'
+            +'<div class="wdet" style="display:'+(openD?'block':'none')+'">'+det.map(function(d){return '<div>'+renderBody(d)+'</div>';}).join('')+'</div>';
           continue;
         }
       }
@@ -1145,7 +1172,11 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.id==='cancelSecEdit'){shareEditTitle=null;renderShare();}
     else if(el.closest&&el.closest('[data-wday]')){
       var wd=el.closest('[data-wday]'),det2=wd.nextElementSibling;
-      if(det2){var wopen=det2.style.display!=='none';det2.style.display=wopen?'none':'block';var mk=wd.querySelector('.wmark');if(mk)mk.textContent=wopen?'\u25B8':'\u25BE';}
+      if(det2){var wopen=det2.style.display!=='none';det2.style.display=wopen?'none':'block';var mk=wd.querySelector('.wmark');if(mk)mk.textContent=wopen?'\u25B8':'\u25BE';var wk=wd.getAttribute('data-wkey');if(wk)wdOpen[wk]=!wopen;}
+    }
+    else if(el.closest&&el.closest('[data-wreg]')){
+      var wr=el.closest('[data-wreg]'),rdet=wr.nextElementSibling;
+      if(rdet){var ropen=rdet.style.display!=='none';rdet.style.display=ropen?'none':'block';var rmk=wr.querySelector('.wmark');if(rmk)rmk.textContent=ropen?'\u25B8':'\u25BE';wdOpen[wr.getAttribute('data-wreg')]=!ropen;}
     }
     else if(el.getAttribute&&el.getAttribute('data-sec')){
       var skey2=el.getAttribute('data-sec');
