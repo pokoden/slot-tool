@@ -738,7 +738,7 @@ if(typeof document!=='undefined'&&document.getElementById){
           if(!u||u.charAt(0)==='▼'||/^\**今日の詳しく/.test(u))break;
           inner.push(lines[j]);j++;
         }
-        var openR=!!wdOpen[rkey];
+        var openR=wdOpen[rkey]!==false;
         html+='<div class="wreg" data-wreg="'+esc(rkey)+'">'+renderBody(t)+' <span class="wmark">'+(openR?'\u25BE':'\u25B8')+'</span></div>'
           +'<div class="wregdet" style="display:'+(openR?'block':'none')+'">'+renderShareMd(inner.join('\n'),regName)+'</div>';
         i=j-1;
