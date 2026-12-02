@@ -64,6 +64,15 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .msg.mine .bubble a{color:#0066cc;text-decoration:underline}
 .bubble img{max-width:100%;border-radius:8px;display:block;margin:6px 0;min-height:120px;background:#f2f2f2}
 .bubble .quote{border-left:3px solid #0891B2;background:#DEEBEF;color:#333;border-radius:4px;padding:4px 8px;margin:4px 0;font-size:.92em}
+.lv-title{font-size:1.3em;font-weight:700;line-height:1.35;margin:2px 0}
+.lv-head{font-size:1.12em;font-weight:700;margin:7px 0 2px}
+.lv-note{font-size:.8em;opacity:.72}
+.tx-red{color:#C81E1E}
+.tx-blue{color:#175CD3}
+@media (prefers-color-scheme:dark){.tx-red{color:#FF8A80}.tx-blue{color:#82B4FF}}
+.fold{margin:4px 0}
+.fold summary{cursor:pointer;font-weight:600;color:#0891B2;padding:2px 0}
+.fold-in{padding:2px 0 2px 10px}
 .msg.qflash .bubble{outline:2px solid #0891B2;outline-offset:1px}
 .bubble video{max-width:100%;border-radius:8px;display:block;margin:6px 0}
 .bubble .yt{display:block;position:relative;width:100%;aspect-ratio:16/9;margin:6px 0}
@@ -305,6 +314,34 @@ function renderBody(text){
   t=t.replace(/https?:\/\/[^\s<>"']+\.(?:jpg|jpeg|png|gif|webp)(\?[^\s<>"']*)?/gi,function(m){return put('<img src="'+m+'" alt="" loading="lazy">');});
   t=t.replace(/https?:\/\/[^\s<>"']+/g,function(m){return put('<a href="'+m+'" target="_blank" rel="noopener">'+m+'</a>');});
   t=t.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  (function(){
+    function lineHtml(ln){
+      var m;
+      if(m=ln.match(/^##\s+(.*)$/))return '<div class="lv-head">'+m[1]+'</div>';
+      if(m=ln.match(/^#\s+(.*)$/))return '<div class="lv-title">'+m[1]+'</div>';
+      if(m=ln.match(/^&gt;&gt;\s?(.*)$/))return '<div class="lv-note">'+m[1]+'</div>';
+      if(m=ln.match(/^🔴\s?(.*)$/))return '<span class="tx-red">'+m[1]+'</span>';
+      if(m=ln.match(/^🔵\s?(.*)$/))return '<span class="tx-blue">'+m[1]+'</span>';
+      return ln;
+    }
+    var lines=t.split('\n'),out=[],fold=null;
+    function closeFold(){
+      out.push('<details class="fold"><summary>'+fold.label+'</summary><div class="fold-in">'+fold.body.map(lineHtml).join('<br>')+'</div></details>');
+      fold=null;
+    }
+    lines.forEach(function(ln){
+      var fm=ln.match(/^▶\s*(.*)$/);
+      if(fold){
+        if(/^\s*◀\s*$/.test(ln))closeFold();
+        else fold.body.push(ln);
+        return;
+      }
+      if(fm){fold={label:fm[1],body:[]};return;}
+      out.push(lineHtml(ln));
+    });
+    if(fold)closeFold();
+    t=out.join('\n');
+  })();
   (function(){var lines=t.split('\n'),out=[],q=null;
     lines.forEach(function(ln){
       var mm=ln.match(/^&gt;\s?(.*)$/);
