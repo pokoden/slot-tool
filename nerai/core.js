@@ -182,10 +182,16 @@ const stKeys=ax=>['zen','d2','d3','d6'].concat(ax==='all'?['matsu','dou','you']:
 // 全履歴でRB（BB）の合計が0の機種。その指数は出さない（50にしない）
 let ZC=new WeakMap();function zeroOf(rows,set){const sig=JSON.stringify(set.groups||{});let z=ZC.get(rows);if(z&&z.sig===sig)return z;const T=new Map();for(const r of rows){const g=groupOf(r.m,set);let a=T.get(g);if(!a)T.set(g,a={bb:0,rb:0,n:0});a.bb+=+r.bb||0;a.rb+=+r.rb||0;a.n++}
  z={sig,rb:new Set(),bb:new Set(),both:new Set()};for(const[g,a]of T){if(a.bb===0&&a.rb===0)z.both.add(g);else if(a.rb===0)z.rb.add(g);else if(a.bb===0)z.bb.add(g)}ZC.set(rows,z);return z}
+// 外れ値の丸め（ウィンザー化）: 両端1%を端の値に置き換えてから平均・SDを取る（2026-12-02 幸輔と決定）
+function wstat(a){if(a.length<50)return stat(a);const s=a.slice().sort((x,y)=>x-y);const lo=s[Math.floor(0.01*(s.length-1))],hi=s[Math.ceil(0.99*(s.length-1))];return stat(a.map(x=>x<lo?lo:x>hi?hi:x))}
+// 縮小の強さK=1000回転で固定（2026-12-02 幸輔と決定）
+// データから推定すると、ジャグラー系は1日の率のブレが台の実力差を上回りKが発散して全台50に潰れるため、固定値にする
+// 低回転の縮小: 率を母集団平均へ回転数ぶんだけ寄せる（2026-12-02）
+const shr=(hits,g,st)=>{if(!st||st.m==null)return g>0?hits/g:0;const k=st.k||0;return g>0?(hits+k*st.m)/(g+k):st.m};
 function stdBase(rows,set,to){const rot={N:[],AT:[]};const L=rows.filter(r=>r.d<=to);
- for(const r of L)rot[typeOf(r.m,set)].push(r.g);const rs={N:stat(rot.N),AT:stat(rot.AT)};
+ for(const r of L)rot[typeOf(r.m,set)].push(r.g);const rs={N:wstat(rot.N),AT:wstat(rot.AT)};
  const pr={};for(const r of L){if(r.g<=0)continue;const t=dev(r.g,rs[typeOf(r.m,set)]);if(t<P.cmpHy)continue;const g=groupOf(r.m,set);const o=pr[g]||(pr[g]={rb:[],gs:[]});o.rb.push(r.rb/r.g);o.gs.push((r.bb+r.rb)/r.g)}
- const ps={};for(const g in pr)ps[g]={rb:stat(pr[g].rb),gs:stat(pr[g].gs)};return{rot:rs,prob:ps,zr:zeroOf(rows,set)}}
+ const ps={};for(const g in pr){const rb=wstat(pr[g].rb),gs=wstat(pr[g].gs);rb.k=1000;gs.k=1000;ps[g]={rb,gs}};return{rot:rs,prob:ps,zr:zeroOf(rows,set)}}
 // 確率指数：RB・合算のうち出せるものだけで（RB無し機種は合算だけ）
 function idx(rT,rbT,gsT,okT){if(rT==null||(rbT==null&&gsT==null))return{p:null,t:null};const p=rbT==null?gsT:gsT==null?rbT:Math.round(rbT*P.wRb+gsT*(1-P.wRb));const w=P.wRot+P.wPr+(okT!=null?P.wOk:0);return{p,t:w>0?Math.round((rT*P.wRot+p*P.wPr+(okT!=null?okT*P.wOk:0))/w):null}}
 // 合格（○）の判定：index から setOk で渡す
@@ -276,7 +282,7 @@ const NEAR=['zen','d2','d3','d6'];// 前日を含む期間
 // 1台1日ぶんの標準指数（回転・RB確率・合算確率・総合）。標準指数の母集団は to までの全データ
 let PBC=new WeakMap();
 function stdBaseAt(rows,set,to){let m=PBC.get(rows);if(!m)PBC.set(rows,m=new Map());let b=m.get(to);if(!b){if(m.size>40)m.clear();b=stdBase(rows,set,to);m.set(to,b)}return b}
-function rowIdx(r,set,base){const gr=groupOf(r.m,set),zr=base.zr||{rb:new Set(),both:new Set()};const pb=base.prob[gr]||{};const rT=dev(r.g,base.rot[typeOf(r.m,set)]);const rbT=zr.rb.has(gr)||zr.both.has(gr)?null:dev(r.g>0?r.rb/r.g:0,pb.rb);const gsT=zr.both.has(gr)?null:dev(r.g>0?(r.bb+r.rb)/r.g:0,pb.gs);const i=idx(rT,rbT,gsT);return{g:rT,rb:rbT,gs:gsT,p:i.p,t:i.t}}
+function rowIdx(r,set,base){const gr=groupOf(r.m,set),zr=base.zr||{rb:new Set(),both:new Set()};const pb=base.prob[gr]||{};const rT=dev(r.g,base.rot[typeOf(r.m,set)]);const rbT=zr.rb.has(gr)||zr.both.has(gr)?null:dev(shr(r.rb,r.g,pb.rb),pb.rb);const gsT=zr.both.has(gr)?null:dev(shr(r.bb+r.rb,r.g,pb.gs),pb.gs);const i=idx(rT,rbT,gsT);return{g:rT,rb:rbT,gs:gsT,p:i.p,t:i.t}}
 const PREV_BORDER=55;
 // 前日（date の前の日）の回転・RB・合算の指数のうち一番低い値。台番→値（どれかの指数がないと null）。前日のデータがない台は入らない。55以上＝3つともが55以上
 function prevStd(rows,set,store,date){const pv=addDay(date,-1);const m=new Map();const R=storeRows(rows,store).filter(r=>r.d===pv);if(!R.length)return m;const base=stdBaseAt(rows,set,pv);for(const r of R){const x=rowIdx(r,set,base);m.set(String(r.t),x.g==null||x.rb==null||x.gs==null?null:Math.min(x.g,x.rb,x.gs))}return m}
