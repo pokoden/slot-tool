@@ -317,8 +317,8 @@ function renderBody(text){
   (function(){
     function lineHtml(ln){
       var m;
-      if(m=ln.match(/^##\s+(.*)$/))return '<div class="lv-head">'+m[1]+'</div>';
-      if(m=ln.match(/^#\s+(.*)$/))return '<div class="lv-title">'+m[1]+'</div>';
+      if(m=ln.match(/^◆◆\s?(.*)$/))return '<div class="lv-title">'+m[1]+'</div>';
+      if(m=ln.match(/^◆\s?(.*)$/))return '<div class="lv-head">'+m[1]+'</div>';
       if(m=ln.match(/^&gt;&gt;\s?(.*)$/))return '<div class="lv-note">'+m[1]+'</div>';
       if(m=ln.match(/^🔴\s?(.*)$/))return '<span class="tx-red">'+m[1]+'</span>';
       if(m=ln.match(/^🔵\s?(.*)$/))return '<span class="tx-blue">'+m[1]+'</span>';
