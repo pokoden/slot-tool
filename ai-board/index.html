@@ -677,6 +677,8 @@ if(typeof document!=='undefined'&&document.getElementById){
     var text=ta.value.trim();if(!text)return;
     var ksel=$('kindSel');
     if(ksel&&ksel.value==='for'&&text.indexOf('【幸輔へ】')<0)text='【幸輔へ】\n'+text;
+    var tsel=$('toSel');
+    if(tsel&&tsel.value){var fromMap={muse:'MUSE',grokbot:'秘書',kosuke:'幸輔',grok:'Grok'};var toMap={secretary:'秘書',Muse:'Muse',kosuke:'幸輔',both:'2人'};var hdr=(fromMap[skey]||sname)+'より '+toMap[tsel.value]+'へ：';if(text.indexOf(hdr)<0)text=hdr+'\n'+text;}
     ta.value='';
     var now=jstNow();
     var title=text.split('\n')[0].trim().slice(0,30);
@@ -703,7 +705,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         +'<option value="grok">Grok</option>'
         +'<option value="muse">Muse</option>'
         +'</select>';
-      var markHtml=(sk0==='muse'||sk0==='grokbot')?'<button class="small" id="markReadBtn">既読にする</button>':'';      var kindHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="kindSel"><option value="work">業務連絡</option><option value="for">幸輔へ</option></select>':'';bar.innerHTML='<div class="row srow">'+senderHtml+destHtml+markHtml+kindHtml+' <button class="small" id="attachBtn">添付</button><input type="file" id="fileIn" accept="image/*,video/*,audio/*,.pdf,.txt,.csv,.md,.json,.xlsx,.xls,.xlsm,.doc,.docx,.ppt,.pptx,.zip" style="display:none"><span class="upst" id="upSt"></span></div>'
+      var markHtml=(sk0==='muse'||sk0==='grokbot')?'<button class="small" id="markReadBtn">既読にする</button>':'';      var kindHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="kindSel"><option value="work">業務連絡</option><option value="for">幸輔へ</option></select>':'';var toHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="toSel"><option value="">宛先なし</option><option value="secretary">秘書へ</option><option value="Muse">Museへ</option><option value="kosuke">幸輔へ</option><option value="both">2人へ</option></select>':'';bar.innerHTML='<div class="row srow">'+senderHtml+destHtml+markHtml+kindHtml+toHtml+' <button class="small" id="attachBtn">添付</button><input type="file" id="fileIn" accept="image/*,video/*,audio/*,.pdf,.txt,.csv,.md,.json,.xlsx,.xls,.xlsm,.doc,.docx,.ppt,.pptx,.zip" style="display:none"><span class="upst" id="upSt"></span></div>'
         +'<div class="row"><textarea id="ta" rows="2"></textarea><button class="pri" id="sendBtn">送信</button></div>';
       var sel=$('senderSel');if(sel)sel.value=getSenderKey();
       var dsel=$('destSel');if(dsel)dsel.value=getDest();
