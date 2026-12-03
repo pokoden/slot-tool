@@ -157,7 +157,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const API='https://api.github.com/repos/pokoden/slot-data/';
 const tok=()=>LS.get('v2_token','');
-const TABS=[['imp','取り込み'],['ken','日別集計'],['kb','項目別集計'],['tou','当日'],['zu','図面'],['ner','狙い'],['ana','台分析'],['np','各種数値設定'],['sc','標準指数チェック'],['set','設定']];
+const TABS=[['imp','取り込み'],['ken','日別集計'],['kb','項目別集計'],['tou','当日'],['zu','図面'],['ner','狙い'],['mv','月検証'],['ana','台分析'],['np','各種数値設定'],['sc','標準指数チェック'],['set','設定']];
 let tab=LS.get('nr_tab','imp');if(!TABS.some(t=>t[0]===tab&&!t[2]))tab='imp';
 // 状態
 let anDirty=false,zuDirty=false;
@@ -213,7 +213,7 @@ function nav(){$('nav').innerHTML=TABS.map(t=>`<button class="${t[0]===tab?'on':
 window.go=t=>{if(t!==tab&&anDirty){clearTimeout(asT);asRun()}if(zuDirty&&t!==tab&&!confirm('図面が未保存だよ。保存しないで移動する？'))return;if(t!==tab&&zuDirty){zuDirty=false;S.zu=JSON.parse(S.zuSaved);S.zimgNew={};NRC={}}tab=t;LS.set('nr_tab',t);bust();render()};
 function render(){if(tab==='pc')tab='ner';if(S.loaded)npApply();nav();const m=$('main');
  if(!S.loaded){m.innerHTML=`<div class="card"><h2>読み込めなかったよ</h2><p class="note ng">${esc(S.loadErr)}</p><button class="b" onclick="reload()">もう一度読む</button></div>${tokCard()}`;return}
- try{if(tab==='imp')return impPage();if(tab==='set')return setPage();if(tab==='tou')return touPage();if(tab==='ana')return anaPage();if(tab==='np')return npPage();if(tab==='sc')return scPage();if(tab==='ner')return nerPage();if(tab==='zu')return zuPage();if(tab==='ken')return kenPage();if(tab==='kb')return kbPage();if(tab==='pc')return pcPage()}
+ try{if(tab==='imp')return impPage();if(tab==='set')return setPage();if(tab==='tou')return touPage();if(tab==='ana')return anaPage();if(tab==='np')return npPage();if(tab==='sc')return scPage();if(tab==='ner')return nerPage();if(tab==='mv')return mvPage();if(tab==='zu')return zuPage();if(tab==='ken')return kenPage();if(tab==='kb')return kbPage();if(tab==='pc')return pcPage()}
  catch(e){m.innerHTML=`<div class="card"><h2>表示できなかったよ</h2><p class="note ng">${esc(e&&e.message||e)}</p><button class="b" onclick="bust();render()">もう一度</button></div>`}}
 window.reload=async()=>{$('main').innerHTML='<div class="card">読み込み中…</div>';try{await loadAll()}catch(e){S.loadErr=e.message}render()};
 
@@ -1415,6 +1415,33 @@ function scPage(){const set=setObj(),R=S.rows;const groups=[...new Set(R.map(r=>
  <div class="row"><select onchange="scSet('g',this.value)">${groups.map(x=>`<option value="${esc(x)}" ${x===g?'selected':''}>${esc(mShort(x))}</option>`).join('')}</select></div>
  <div class="row"><button class="b sub" onclick="scSet('rev',0)">標準の並びに戻す</button></div>
  ${rows.length?`<div class="tw"><table style="table-layout:fixed;width:${48+72+72+72}px"><colgroup><col style="width:48px"><col style="width:72px"><col style="width:72px"><col style="width:72px"></colgroup><tr>${TH('指数')}<th class="gl">回転</th><th class="gl">RB</th><th>合算</th></tr>${body}</table></div>`:'<p class="note">データがないよ</p>'}</div>`}
+// ===== 月検証 =====
+let MV=null,MVerr='';const mv={ym:'2026-11'};
+const mvRK=['①','②','③','④','⑤'];
+const mvSt=(t,emp='データなし')=>t&&t.n?`<td>${t.n}</td><td>${t.avg==null?'':t.avg}</td><td>${t.r60==null?'':t.r60+'%'}</td><td>${t.r55==null?'':t.r55+'%'}</td>`:`<td colspan="4">${emp}</td>`;
+async function mvLoad(){const f=S.files['nerai/monthly-verify.json'];if(!f){MVerr='月検証のデータ（monthly-verify.json）がまだ無いよ';if(tab==='mv')mvPage();return}
+ try{const b=await gh('git/blobs/'+f.sha);if(!b.ok)throw new Error('x');MV=JSON.parse(b64dec((await b.json()).content))}catch(e){MVerr='月検証データの読み込みに失敗したよ'}
+ if(tab==='mv')mvPage()}
+window.mvSet=(k,v)=>{mv[k]=v;mvPage()};
+function mvPage(){const m=$('main');if(!MV&&!MVerr){m.innerHTML='<div class="card">読み込み中…</div>';mvLoad();return}
+ if(MVerr){m.innerHTML=`<div class="card"><h2>📅 月検証</h2><p class="note">${esc(MVerr)}</p></div>`;return}
+ const D=MV,T=D.total,md=s=>+s.slice(5,7)+'/'+ +s.slice(8);
+ const stRow=(lab,t,emp)=>`<tr><td class="l">${lab}</td>${mvSt(t,emp)}</tr>`;
+ const pk=D.tomorrow.picks.map(p=>{const head=`<div class="row" style="margin-top:10px"><b>${esc(stShort(p.s))} ${esc(mShort(p.g))} ${mvRK[p.rank-1]||p.rank+'位'}</b>　${p.seat?`《${esc(p.seat)}》${p.kind==='s'?'（'+esc(p.label||'')+'）':''}`:'明日の台なし（その順位は出ていない）'}</div>`;
+  const rows=stRow('11月の実績',p.nov)+p.hist.map(h=>stRow(`${+h.to.slice(5)}月の結果${h.sel?'':'（未選択）'}`,h.res)).join('');
+  return head+`<div class="tw"><table style="table-layout:fixed;width:250px"><colgroup><col style="width:82px"><col style="width:36px"><col style="width:44px"><col style="width:44px"><col style="width:44px"></colgroup><tr><th class="l">区分</th><th>n</th><th>平均</th><th>60↑</th><th>55↑</th></tr>${rows}</table></div>`}).join('');
+ const rd=D.rounds.map(r=>stRow(`${+r.from.slice(5)}→${+r.to.slice(5)}月 選んだ方（${r.selCount}か所）`,r.sel,'選んだ所なし')+stRow(`${+r.from.slice(5)}→${+r.to.slice(5)}月 全部`,r.all)).join('');
+ const tot=stRow('3回合計 選んだ方',T.sel)+stRow('3回合計 全部',T.all);
+ const ym=mv.ym in D.months?mv.ym:'2026-11';const MO=D.months[ym];const cells=Object.entries(MO.cells).map(([k,v])=>{const a=k.split('|');return{s:a[0],g:a.slice(1,-1).join('|'),rank:+a[a.length-1],v}}).sort((x,y)=>x.s.localeCompare(y.s,'ja')||x.g.localeCompare(y.g,'ja')||x.rank-y.rank);
+ const crows=cells.map(c=>{const hit=c.v.n>=D.crit.n&&c.v.avg!=null&&c.v.avg>=D.crit.avg;return`<tr${hit?' style="background:#e8f5e9"':''}><td>${esc(stShort(c.s))}</td><td class="l" style="max-width:104px;overflow:hidden;text-overflow:ellipsis" title="${esc(c.g)}">${esc(mShort(c.g))}</td><td>${mvRK[c.rank-1]||c.rank}</td>${mvSt(c.v)}</tr>`}).join('');
+ m.innerHTML=`<div class="card"><h2>📅 月検証</h2>
+ <p class="note">前の月のまとめで「n${D.crit.n}以上・平均総合指数${D.crit.avg}以上」の所を選び、翌月の結果で答え合わせするよ。結果は当日の総合指数。データは${esc(D.dataTo)}まで（${esc(D.gen)}作成）。</p>
+ ${T.passed?'':`<p style="color:#d32f2f"><b>基準は未合格（参考）</b>：3回の合計で、選んだ方の平均が全部より低いよ</p>`}
+ <h3>明日の狙い台（${md(D.tomorrow.date)}）</h3>${pk||'<p class="note">11月の基準を満たす所はないよ</p>'}</div>
+ <div class="card"><h2>答え合わせ（3回）</h2><div class="tw"><table style="table-layout:fixed;width:290px"><colgroup><col style="width:122px"><col style="width:36px"><col style="width:44px"><col style="width:44px"><col style="width:44px"></colgroup><tr><th class="l">区分</th><th>n</th><th>平均</th><th>60↑</th><th>55↑</th></tr>${rd}${tot}</table></div></div>
+ <div class="card"><h2>月まとめ</h2><div class="row">${Object.keys(D.months).map(k=>`<button class="b sub ${k===ym?'on':''}" onclick="mvSet('ym','${k}')">${+k.slice(5)}月</button>`).join(' ')}</div>
+ <div class="tw"><table style="table-layout:fixed;width:290px"><colgroup><col style="width:40px"><col style="width:104px"><col style="width:26px"><col style="width:36px"><col style="width:44px"><col style="width:44px"><col style="width:44px"></colgroup><tr><th>店</th><th class="l">機種</th><th>順位</th><th>n</th><th>平均</th><th>60↑</th><th>55↑</th></tr>${crows}</table></div>
+ <p class="note">緑色は基準（n${D.crit.n}以上・平均${D.crit.avg}以上）を満たした所。除いた台（データなし・台番未定）：${MO.excl}件</p></div>`}
 // ===== 設定 =====
 function setPage(){const set=setObj();const ms=[...new Set(S.rows.map(r=>r.m))].sort((a,b)=>a.localeCompare(b,'ja'));
  const al=Object.entries(set.alias).map(([a,b])=>a+'='+b).join('\n');
