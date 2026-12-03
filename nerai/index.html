@@ -1417,7 +1417,6 @@ function scPage(){const set=setObj(),R=S.rows;const groups=[...new Set(R.map(r=>
  ${rows.length?`<div class="tw"><table style="table-layout:fixed;width:${48+72+72+72}px"><colgroup><col style="width:48px"><col style="width:72px"><col style="width:72px"><col style="width:72px"></colgroup><tr>${TH('指数')}<th class="gl">回転</th><th class="gl">RB</th><th>合算</th></tr>${body}</table></div>`:'<p class="note">データがないよ</p>'}</div>`}
 // ===== 月検証 =====
 let MV=null,MVerr='';const mv={ym:'2026-11'};
-const mvRK=['①','②','③','④','⑤'];
 async function mvLoad(){const f=S.files['nerai/monthly-verify.json'];if(!f){MVerr='月検証のデータ（monthly-verify.json）がまだ無いよ';if(tab==='mv')mvPage();return}
  try{const b=await gh('git/blobs/'+f.sha);if(!b.ok)throw new Error('x');MV=JSON.parse(b64dec((await b.json()).content))}catch(e){MVerr='月検証データの読み込みに失敗したよ'}
  if(tab==='mv')mvPage()}
@@ -1425,28 +1424,29 @@ window.mvSet=(k,v)=>{mv[k]=v;mvPage()};
 function mvPage(){const m=$('main');if(!MV&&!MVerr){m.innerHTML='<div class="card">読み込み中…</div>';mvLoad();return}
  if(MVerr){m.innerHTML=`<div class="card"><h2>📅 月検証</h2><p class="note">${esc(MVerr)}</p></div>`;return}
  const D=MV,T=D.total,md=s=>+s.slice(5,7)+'/'+ +s.slice(8);
- const ixC=t=>t&&t.idx!=null?`${t.idx}<br><small>${t.rate==null?'':t.rate+'%'}</small>`:'-';
- const row3=(lab,t)=>`<tr><td class="l">${lab}</td><td>${t?t.n:0}</td><td>${ixC(t&&t.g)}</td><td>${ixC(t&&t.rb)}</td><td>${ixC(t&&t.gs)}</td></tr>`;
- const head3=`<tr><th class="l">区分</th><th>n</th><th>回転</th><th>RB</th><th>合算</th></tr>`;
- const pk=D.tomorrow.picks.map(p=>{const low=Math.min(p.prev.rb.idx??-1,p.prev.gs.idx??-1);const head=`<div class="row" style="margin-top:10px"><b>${esc(stShort(p.s))} ${esc(mShort(p.g))} ${mvRK[p.rank-1]||p.rank+'位'}</b>　${p.seat?`《${esc(p.seat)}》${p.kind==='s'?'（'+esc(p.label||'')+'）':''}`:'明日の台なし（その順位は出ていない）'}</div><p class="note" style="margin:2px 0">理由：11月 RB${p.prev.rb.idx}・合算${p.prev.gs.idx}（低い方${low}）・回転${p.prev.g.idx}、n=${p.prev.n}</p>`;
-  const rows=row3('11月の実績',p.prev)+p.hist.map(h=>row3(`${+h.to.slice(5)}月の結果${h.sel?'':'（未選択）'}`,h.res)).join('');
-  return head+`<div class="tw"><table style="table-layout:fixed;width:260px"><colgroup><col style="width:76px"><col style="width:28px"><col style="width:52px"><col style="width:52px"><col style="width:52px"></colgroup>${head3}${rows}</table></div>`}).join('');
- const ixRows=(sel,all)=>[['回転','g'],['RB','rb'],['合算','gs']].map(([lb,k])=>{const s=sel[k],a=all[k];const c=t=>t&&t.idx!=null?`<td>${t.idx}</td><td>${t.rate==null?'':t.rate+'%'}</td>`:'<td colspan="2">-</td>';return`<tr><td class="l">${lb}</td>${c(s)}${c(a)}</tr>`}).join('');
- const rTable=(sel,all)=>`<div class="tw"><table style="table-layout:fixed;width:242px"><colgroup><col style="width:34px"><col style="width:52px"><col style="width:52px"><col style="width:52px"><col style="width:52px"></colgroup><tr><th class="l">指数</th><th colspan="2">選んだ方</th><th colspan="2">全部</th></tr>${ixRows(sel,all)}</table></div>`;
- const rd=D.rounds.map(r=>`<div class="row" style="margin-top:10px"><b>${+r.from.slice(5)}→${+r.to.slice(5)}月</b>（選んだ所${r.selCount}か所）${r.selCount?` <b style="font-size:17px">n=${r.sel.n}</b>${r.sel.n<20?' <span style="color:#d32f2f">件数少なく参考</span>':''}`:''}</div>${r.selCount?rTable(r.sel,r.all):'<p class="note">選んだ所なし</p>'+rTable({g:{idx:null},rb:{idx:null},gs:{idx:null}},r.all)}`).join('');
- const tot=`<div class="row" style="margin-top:10px"><b>3回合計</b> <b style="font-size:17px">n=${T.sel.n}</b>${T.sel.n<20?' <span style="color:#d32f2f">件数少なく参考</span>':''}</div>`+rTable(T.sel,T.all);
- const vt=(D.variants||[]).map(v=>`<p class="note" style="margin:3px 0">${esc(v.label)}：選んだ方 n=${v.total.sel.n}・RB${v.total.sel.rb.idx??'-'}・合算${v.total.sel.gs.idx??'-'}（全部 RB${v.total.all.rb.idx??'-'}・合算${v.total.all.gs.idx??'-'}）${v.total.passed?'':' ※RBと合算の両方で全部より上、は満たさず'}</p>`).join('');
- const ym=mv.ym in D.months?mv.ym:'2026-11';const MO=D.months[ym];const cells=Object.entries(MO.cells).map(([k,v])=>{const a=k.split('|');return{s:a[0],g:a.slice(1,-1).join('|'),rank:+a[a.length-1],v}}).sort((x,y)=>x.s.localeCompare(y.s,'ja')||x.g.localeCompare(y.g,'ja')||x.rank-y.rank);
- const hitC=c=>c.n>=D.crit.n&&c.rb.idx!=null&&c.rb.idx>=D.crit.rb&&c.gs.idx!=null&&c.gs.idx>=D.crit.gs&&c.g.idx!=null&&c.g.idx>=D.crit.g;
- const crows=cells.map(c=>`<tr${hitC(c.v)?' style="background:#e8f5e9"':''}><td>${esc(stShort(c.s))}</td><td class="l" style="max-width:80px;overflow:hidden;text-overflow:ellipsis" title="${esc(c.g)}">${esc(mShort(c.g))}</td><td>${mvRK[c.rank-1]||c.rank}</td><td>${c.v.n}</td><td>${ixC(c.v.g)}</td><td>${ixC(c.v.rb)}</td><td>${ixC(c.v.gs)}</td></tr>`).join('');
+ const few=n=>n<5?' <span style="color:#d32f2f">件数少なく参考</span>':'';
+ const stat=s=>s?`n=${s.n}・回転${s.g??'-'}・RB${s.rb??'-'}・合算${s.gs??'-'}・○率${s.ok==null?'-':s.ok+'%'}`:'';
+ const vsTable=(sel,all)=>`<div class="tw"><table style="table-layout:fixed;width:300px"><colgroup><col style="width:44px"><col style="width:30px"><col style="width:52px"><col style="width:52px"><col style="width:52px"><col style="width:70px"></colgroup><tr><th class="l">区分</th><th>n</th><th>回転</th><th>RB</th><th>合算</th><th>○率</th></tr>${[['狙った',sel],['全台',all]].map(([lb,s])=>`<tr><td class="l">${lb}</td><td>${s?s.n:0}</td><td>${s&&s.g!=null?s.g:'-'}</td><td>${s&&s.rb!=null?s.rb:'-'}</td><td>${s&&s.gs!=null?s.gs:'-'}</td><td>${s&&s.ok!=null?s.ok+'%':'-'}</td></tr>`).join('')}</table></div>`;
+ const pk=D.tomorrow.picks.map(p=>{const via=p.via.map(v=>{const c=v.cell;const low=Math.min(c.rb.idx??-1,c.gs.idx??-1);return`<div class="row" style="margin-top:8px"><b>${esc(stShort(p.s))} ${esc(mShort(p.g))}</b>　${p.seat?`《${esc(p.seat)}》${p.kind==='s'?'（'+esc(p.label||'')+'）':''}`:'明日の台なし'}　<b>${esc(v.label)}</b></div><p class="note" style="margin:2px 0">理由：11月 ${esc(v.label)} RB${c.rb.idx}・合算${c.gs.idx}（低い方${low}）・回転${c.g.idx}・○率${c.ok}%、n=${c.n}${c.n<5?'（件数少なく参考）':''}</p>`}).join('');return via}).join('');
+ const rd=D.rounds.map(r=>`<div class="row" style="margin-top:10px"><b>${+r.from.slice(5)}→${+r.to.slice(5)}月</b>（合格${r.selCount}件・狙った日${r.days}日）</div>${vsTable(r.sel,r.all)}<p class="note" style="margin:3px 0">軸別：日末尾 ${stat(r.byAxis.matsu)}<br>日 ${stat(r.byAxis.hi)}<br>曜日 ${stat(r.byAxis.you)}</p>`).join('');
+ const tot=`<div class="row" style="margin-top:10px"><b>3回合計</b></div>`+vsTable(T.sel,T.all);
+ const decRows=D.dec.map(c=>`<div class="row" style="margin-top:6px"><b>${esc(stShort(c.s))} ${esc(mShort(c.grp))} ${esc(c.label)}</b>　n=${c.n}${few(c.n)}<br><span class="note">回転${c.g.idx}・RB${c.rb.idx}・合算${c.gs.idx}・○率${c.ok}%</span></div>`).join('');
+ const mk=(D.marksCheck||[]).map(x=>`<p class="note" style="margin:2px 0">${x.alive?'🟦':'🟥'} ${esc(stShort(x.s))} ${esc(mShort(x.g))} ${esc(x.label)}：${x.alive?'残る':'消える'}${x.cell?`（11月 n=${x.cell.n}・回転${x.cell.g.idx}・RB${x.cell.rb.idx}・合算${x.cell.gs.idx}・○率${x.cell.ok}%）`:'（11月にその日の①なし）'}</p>`).join('');
+ const ym=mv.ym in D.months?mv.ym:'2026-11';const MO=D.months[ym];
+ const passCells=Object.entries(MO.cells).filter(([k,c])=>{const a=k.split('|');const pop=null;return c.g.idx!=null&&c.g.idx>=D.crit.g&&c.gs.idx!=null&&c.gs.idx>=D.crit.gs&&(c.rb.idx==null||c.rb.idx>=D.crit.rb)&&c.ok!=null&&c.ok>D.crit.ok}).map(([k,c])=>{const a=k.split('|');return{s:a[0],g:a[1],ax:a[2],v:a[3],c}}).sort((x,y)=>x.s.localeCompare(y.s,'ja')||x.g.localeCompare(y.g,'ja'));
+ const axLb={matsu:'日末尾',hi:'日',you:'曜日'};
+ const crows=passCells.map(x=>`<div class="row" style="margin-top:6px"><b>${esc(stShort(x.s))} ${esc(mShort(x.g))} ${x.ax==='matsu'?'日末尾'+x.v:x.ax==='hi'?x.v+'日':['日','月','火','水','木','金','土'][+x.v]+'曜'}</b>　n=${x.c.n}${few(x.c.n)}<br><span class="note">回転${x.c.g.idx}・RB${x.c.rb.idx}・合算${x.c.gs.idx}・○率${x.c.ok}%</span></div>`).join('');
  m.innerHTML=`<div class="card"><h2>📅 月検証</h2>
- <p class="note">前の月のまとめで「n${D.crit.n}以上・RB指数${D.crit.rb}以上・合算指数${D.crit.gs}以上・回転指数${D.crit.g}以上」の所を選び、翌月の結果で答え合わせするよ。指数は、その月の回転・BB・RBを合計してから新しい標準計算（ばらつき分解）で出した物。数字は「指数／合格率％」で、合格率は1日ごとの指数が合格ライン（回転${D.th.g}・RB${D.th.rb}・合算${D.th.gs}）以上だった割合。データは${esc(D.dataTo)}まで（${esc(D.gen)}作成）。</p>
- ${T.passed?'':`<p style="color:#d32f2f"><b>基準は未合格（参考）</b>：RBと合算の両方で、選んだ方の平均が全部より上、を満たしていないよ</p>`}
- <h3>明日の狙い台（${md(D.tomorrow.date)}）</h3>${pk||'<p class="note">11月の基準を満たす所はないよ</p>'}</div>
- <div class="card"><h2>答え合わせ（3回）</h2>${rd}${tot}<h3>段2：順位の付け方の別案（3回合計）</h3>${vt}</div>
- <div class="card"><h2>月まとめ</h2><div class="row">${Object.keys(D.months).map(k=>`<button class="b sub ${k===ym?'on':''}" onclick="mvSet('ym','${k}')">${+k.slice(5)}月</button>`).join(' ')}</div>
- <div class="tw"><table style="table-layout:fixed;width:320px"><colgroup><col style="width:36px"><col style="width:80px"><col style="width:22px"><col style="width:26px"><col style="width:52px"><col style="width:52px"><col style="width:52px"></colgroup><tr><th>店</th><th class="l">機種</th><th>順位</th><th>n</th><th>回転</th><th>RB</th><th>合算</th></tr>${crows}</table></div>
- <p class="note">緑色は基準（n${D.crit.n}以上・RB指数${D.crit.rb}以上・合算指数${D.crit.gs}以上・回転指数${D.crit.g}以上）を満たした所。除いた台（データなし・台番未定）：${MO.excl}件</p></div>`}
+ <p class="note">毎日の「店×機種内①」（狙いタブの順位1番）の結果を集め、店×機種ごとに日末尾別・日別・曜日別に分けて、回転・BB・RBを合計してから標準指数（新しい計算・ばらつき分解）に直し、○率も出すよ。軸の合格は「回転${D.crit.g}以上・RB${D.crit.rb}以上・合算${D.crit.gs}以上・○率${D.crit.ok}%より上」の4つ全部。前の月に合格した軸の値を、翌月に狙った事にして答え合わせするよ。比べる相手は、同じ日の全台。データは${esc(D.dataTo)}まで（${esc(D.gen)}作成）。</p>
+ ${T.passed?'':`<p style="color:#d32f2f"><b>基準は未合格（参考）</b>：3回合計で、狙った方のRBと合算の両方が全台より上、を満たしていないよ</p>`}
+ <h3>明日の狙い台（${md(D.tomorrow.date)}）</h3>${pk||'<p class="note">11月の合格に当たる①はないよ</p>'}
+ <h3>12月に狙う一覧（11月の合格 ${D.dec.length}件）</h3>${decRows||'<p class="note">合格なし</p>'}</div>
+ <div class="card"><h2>答え合わせ（3回）</h2>${rd}${tot}
+ <h3>12/2の印との違い</h3>${mk}</div>
+ <div class="card"><h2>月まとめ（合格した軸だけ）</h2><div class="row">${Object.keys(D.months).map(k=>`<button class="b sub ${k===ym?'on':''}" onclick="mvSet('ym','${k}')">${+k.slice(5)}月</button>`).join(' ')}</div>
+ ${crows||'<p class="note">この月の合格はないよ</p>'}
+ <p class="note">同点で①が決められなかった組：${D.ties.ambPairs}件（全${D.ties.groupPairs}組）。結果の取れなかった①：${D.ties.excl}件。</p></div>`}
+
 // ===== 設定 =====
 function setPage(){const set=setObj();const ms=[...new Set(S.rows.map(r=>r.m))].sort((a,b)=>a.localeCompare(b,'ja'));
  const al=Object.entries(set.alias).map(([a,b])=>a+'='+b).join('\n');
