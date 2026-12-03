@@ -1418,7 +1418,6 @@ function scPage(){const set=setObj(),R=S.rows;const groups=[...new Set(R.map(r=>
 // ===== 月検証 =====
 let MV=null,MVerr='';const mv={ym:'2026-11'};
 const mvRK=['①','②','③','④','⑤'];
-const mvSt=(t,emp='データなし')=>t&&t.n?`<td>${t.n}</td><td>${t.avg==null?'':t.avg}</td><td>${t.r60==null?'':t.r60+'%'}</td><td>${t.r55==null?'':t.r55+'%'}</td>`:`<td colspan="4">${emp}</td>`;
 async function mvLoad(){const f=S.files['nerai/monthly-verify.json'];if(!f){MVerr='月検証のデータ（monthly-verify.json）がまだ無いよ';if(tab==='mv')mvPage();return}
  try{const b=await gh('git/blobs/'+f.sha);if(!b.ok)throw new Error('x');MV=JSON.parse(b64dec((await b.json()).content))}catch(e){MVerr='月検証データの読み込みに失敗したよ'}
  if(tab==='mv')mvPage()}
@@ -1426,22 +1425,27 @@ window.mvSet=(k,v)=>{mv[k]=v;mvPage()};
 function mvPage(){const m=$('main');if(!MV&&!MVerr){m.innerHTML='<div class="card">読み込み中…</div>';mvLoad();return}
  if(MVerr){m.innerHTML=`<div class="card"><h2>📅 月検証</h2><p class="note">${esc(MVerr)}</p></div>`;return}
  const D=MV,T=D.total,md=s=>+s.slice(5,7)+'/'+ +s.slice(8);
- const stRow=(lab,t,emp)=>`<tr><td class="l">${lab}</td>${mvSt(t,emp)}</tr>`;
+ const ixC=t=>t&&t.avg!=null?`${t.avg}<br><small>${t.rate==null?'':t.rate+'%'}</small>`:'-';
+ const row3=(lab,t)=>`<tr><td class="l">${lab}</td><td>${t?t.n:0}</td><td>${ixC(t&&t.g)}</td><td>${ixC(t&&t.rb)}</td><td>${ixC(t&&t.gs)}</td></tr>`;
+ const head3=`<tr><th class="l">区分</th><th>n</th><th>回転</th><th>RB</th><th>合算</th></tr>`;
  const pk=D.tomorrow.picks.map(p=>{const head=`<div class="row" style="margin-top:10px"><b>${esc(stShort(p.s))} ${esc(mShort(p.g))} ${mvRK[p.rank-1]||p.rank+'位'}</b>　${p.seat?`《${esc(p.seat)}》${p.kind==='s'?'（'+esc(p.label||'')+'）':''}`:'明日の台なし（その順位は出ていない）'}</div>`;
-  const rows=stRow('11月の実績',p.nov)+p.hist.map(h=>stRow(`${+h.to.slice(5)}月の結果${h.sel?'':'（未選択）'}`,h.res)).join('');
-  return head+`<div class="tw"><table style="table-layout:fixed;width:250px"><colgroup><col style="width:82px"><col style="width:36px"><col style="width:44px"><col style="width:44px"><col style="width:44px"></colgroup><tr><th class="l">区分</th><th>n</th><th>平均</th><th>60↑</th><th>55↑</th></tr>${rows}</table></div>`}).join('');
- const rd=D.rounds.map(r=>{const big=r.selCount?`<br><b style="font-size:17px">n=${r.sel.n}</b>${r.sel.n<20?' <span style="color:#d32f2f">件数少なく参考</span>':''}`:'';return stRow(`${+r.from.slice(5)}→${+r.to.slice(5)}月 選んだ方（${r.selCount}か所）${big}`,r.sel,'選んだ所なし')+stRow(`${+r.from.slice(5)}→${+r.to.slice(5)}月 全部`,r.all)}).join('');
- const tot=stRow(`3回合計 選んだ方${T.sel.n?`<br><b style="font-size:17px">n=${T.sel.n}</b>${T.sel.n<20?' <span style="color:#d32f2f">件数少なく参考</span>':''}`:''}`,T.sel)+stRow('3回合計 全部',T.all);
+  const rows=row3('11月の実績',p.nov)+p.hist.map(h=>row3(`${+h.to.slice(5)}月の結果${h.sel?'':'（未選択）'}`,h.res)).join('');
+  return head+`<div class="tw"><table style="table-layout:fixed;width:260px"><colgroup><col style="width:76px"><col style="width:28px"><col style="width:52px"><col style="width:52px"><col style="width:52px"></colgroup>${head3}${rows}</table></div>`}).join('');
+ const ixRows=(sel,all)=>[['回転','g'],['RB','rb'],['合算','gs']].map(([lb,k])=>{const s=sel[k],a=all[k];const c=t=>t&&t.n?`<td>${t.n}</td><td>${t.avg==null?'':t.avg}</td><td>${t.rate==null?'':t.rate+'%'}</td>`:'<td colspan="3">-</td>';return`<tr><td class="l">${lb}</td>${c(s)}${c(a)}</tr>`}).join('');
+ const rTable=(sel,all)=>`<div class="tw"><table style="table-layout:fixed;width:286px"><colgroup><col style="width:34px"><col style="width:28px"><col style="width:42px"><col style="width:42px"><col style="width:28px"><col style="width:42px"><col style="width:42px"></colgroup><tr><th class="l">指数</th><th colspan="3">選んだ方</th><th colspan="3">全部</th></tr>${ixRows(sel,all)}</table></div>`;
+ const rd=D.rounds.map(r=>`<div class="row" style="margin-top:10px"><b>${+r.from.slice(5)}→${+r.to.slice(5)}月</b>（選んだ所${r.selCount}か所）${r.selCount?` <b style="font-size:17px">n=${r.sel.n}</b>${r.sel.n<20?' <span style="color:#d32f2f">件数少なく参考</span>':''}`:''}</div>${r.selCount?rTable(r.sel,r.all):'<p class="note">選んだ所なし</p>'+rTable({g:{n:0},rb:{n:0},gs:{n:0}},r.all)}`).join('');
+ const tot=`<div class="row" style="margin-top:10px"><b>3回合計</b> <b style="font-size:17px">n=${T.sel.n}</b>${T.sel.n<20?' <span style="color:#d32f2f">件数少なく参考</span>':''}</div>`+rTable(T.sel,T.all);
  const ym=mv.ym in D.months?mv.ym:'2026-11';const MO=D.months[ym];const cells=Object.entries(MO.cells).map(([k,v])=>{const a=k.split('|');return{s:a[0],g:a.slice(1,-1).join('|'),rank:+a[a.length-1],v}}).sort((x,y)=>x.s.localeCompare(y.s,'ja')||x.g.localeCompare(y.g,'ja')||x.rank-y.rank);
- const crows=cells.map(c=>{const hit=c.v.n>=D.crit.n&&c.v.avg!=null&&c.v.avg>=D.crit.avg;return`<tr${hit?' style="background:#e8f5e9"':''}><td>${esc(stShort(c.s))}</td><td class="l" style="max-width:104px;overflow:hidden;text-overflow:ellipsis" title="${esc(c.g)}">${esc(mShort(c.g))}</td><td>${mvRK[c.rank-1]||c.rank}</td>${mvSt(c.v)}</tr>`}).join('');
+ const hitC=c=>c.n>=D.crit.n&&c.rb.avg!=null&&c.rb.avg>=D.crit.rb&&c.gs.avg!=null&&c.gs.avg>=D.crit.gs&&c.g.avg!=null&&c.g.avg>=D.crit.g;
+ const crows=cells.map(c=>`<tr${hitC(c.v)?' style="background:#e8f5e9"':''}><td>${esc(stShort(c.s))}</td><td class="l" style="max-width:80px;overflow:hidden;text-overflow:ellipsis" title="${esc(c.g)}">${esc(mShort(c.g))}</td><td>${mvRK[c.rank-1]||c.rank}</td><td>${c.v.n}</td><td>${ixC(c.v.g)}</td><td>${ixC(c.v.rb)}</td><td>${ixC(c.v.gs)}</td></tr>`).join('');
  m.innerHTML=`<div class="card"><h2>📅 月検証</h2>
- <p class="note">前の月のまとめで「n${D.crit.n}以上・平均総合指数${D.crit.avg}以上」の所を選び、翌月の結果で答え合わせするよ。結果は当日の総合指数。データは${esc(D.dataTo)}まで（${esc(D.gen)}作成）。</p>
- ${T.passed?'':`<p style="color:#d32f2f"><b>基準は未合格（参考）</b>：3回の合計で、選んだ方の平均が全部より低いよ</p>`}
+ <p class="note">前の月のまとめで「n${D.crit.n}以上・RB平均${D.crit.rb}以上・合算平均${D.crit.gs}以上・回転平均${D.crit.g}以上」の所を選び、翌月の結果で答え合わせするよ。結果は当日の回転指数・RB指数・合算指数で、数字は「平均／合格率％」（合格率は回転${D.th.g}以上・RB${D.th.rb}以上・合算${D.th.gs}以上の割合）。データは${esc(D.dataTo)}まで（${esc(D.gen)}作成）。</p>
+ ${T.passed?'':`<p style="color:#d32f2f"><b>基準は未合格（参考）</b>：RBと合算の両方で、選んだ方の平均が全部より上、を満たしていないよ</p>`}
  <h3>明日の狙い台（${md(D.tomorrow.date)}）</h3>${pk||'<p class="note">11月の基準を満たす所はないよ</p>'}</div>
- <div class="card"><h2>答え合わせ（3回）</h2><div class="tw"><table style="table-layout:fixed;width:290px"><colgroup><col style="width:122px"><col style="width:36px"><col style="width:44px"><col style="width:44px"><col style="width:44px"></colgroup><tr><th class="l">区分</th><th>n</th><th>平均</th><th>60↑</th><th>55↑</th></tr>${rd}${tot}</table></div></div>
+ <div class="card"><h2>答え合わせ（3回）</h2>${rd}${tot}</div>
  <div class="card"><h2>月まとめ</h2><div class="row">${Object.keys(D.months).map(k=>`<button class="b sub ${k===ym?'on':''}" onclick="mvSet('ym','${k}')">${+k.slice(5)}月</button>`).join(' ')}</div>
- <div class="tw"><table style="table-layout:fixed;width:290px"><colgroup><col style="width:40px"><col style="width:104px"><col style="width:26px"><col style="width:36px"><col style="width:44px"><col style="width:44px"><col style="width:44px"></colgroup><tr><th>店</th><th class="l">機種</th><th>順位</th><th>n</th><th>平均</th><th>60↑</th><th>55↑</th></tr>${crows}</table></div>
- <p class="note">緑色は基準（n${D.crit.n}以上・平均${D.crit.avg}以上）を満たした所。除いた台（データなし・台番未定）：${MO.excl}件</p></div>`}
+ <div class="tw"><table style="table-layout:fixed;width:320px"><colgroup><col style="width:36px"><col style="width:80px"><col style="width:22px"><col style="width:26px"><col style="width:52px"><col style="width:52px"><col style="width:52px"></colgroup><tr><th>店</th><th class="l">機種</th><th>順位</th><th>n</th><th>回転</th><th>RB</th><th>合算</th></tr>${crows}</table></div>
+ <p class="note">緑色は基準（n${D.crit.n}以上・RB平均${D.crit.rb}以上・合算平均${D.crit.gs}以上・回転平均${D.crit.g}以上）を満たした所。除いた台（データなし・台番未定）：${MO.excl}件</p></div>`}
 // ===== 設定 =====
 function setPage(){const set=setObj();const ms=[...new Set(S.rows.map(r=>r.m))].sort((a,b)=>a.localeCompare(b,'ja'));
  const al=Object.entries(set.alias).map(([a,b])=>a+'='+b).join('\n');
