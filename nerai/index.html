@@ -1423,29 +1423,29 @@ async function mvLoad(){const f=S.files['nerai/monthly-verify.json'];if(!f){MVer
 window.mvSet=(k,v)=>{mv[k]=v;mvPage()};
 function mvPage(){const m=$('main');if(!MV&&!MVerr){m.innerHTML='<div class="card">読み込み中…</div>';mvLoad();return}
  if(MVerr){m.innerHTML=`<div class="card"><h2>📅 月検証</h2><p class="note">${esc(MVerr)}</p></div>`;return}
- const D=MV,T=D.total,md=s=>+s.slice(5,7)+'/'+ +s.slice(8);
- const few=n=>n<5?' <span style="color:#d32f2f">件数少なく参考</span>':'';
- const stat=s=>s?`n=${s.n}・回転${s.g??'-'}・RB${s.rb??'-'}・合算${s.gs??'-'}・○率${s.ok==null?'-':s.ok+'%'}`:'';
- const vsTable=(sel,all)=>`<div class="tw"><table style="table-layout:fixed;width:300px"><colgroup><col style="width:44px"><col style="width:30px"><col style="width:52px"><col style="width:52px"><col style="width:52px"><col style="width:70px"></colgroup><tr><th class="l">区分</th><th>n</th><th>回転</th><th>RB</th><th>合算</th><th>○率</th></tr>${[['狙った',sel],['全台',all]].map(([lb,s])=>`<tr><td class="l">${lb}</td><td>${s?s.n:0}</td><td>${s&&s.g!=null?s.g:'-'}</td><td>${s&&s.rb!=null?s.rb:'-'}</td><td>${s&&s.gs!=null?s.gs:'-'}</td><td>${s&&s.ok!=null?s.ok+'%':'-'}</td></tr>`).join('')}</table></div>`;
- const pk=D.tomorrow.picks.map(p=>{const via=p.via.map(v=>{const c=v.cell;const low=Math.min(c.rb.idx??-1,c.gs.idx??-1);return`<div class="row" style="margin-top:8px"><b>${esc(stShort(p.s))} ${esc(mShort(p.g))}</b>　${p.seat?`《${esc(p.seat)}》${p.kind==='s'?'（'+esc(p.label||'')+'）':''}`:'明日の台なし'}　<b>${esc(v.label)}</b></div><p class="note" style="margin:2px 0">理由：11月 ${esc(v.label)} RB${c.rb.idx}・合算${c.gs.idx}（低い方${low}）・回転${c.g.idx}・○率${c.ok}%、n=${c.n}${c.n<5?'（件数少なく参考）':''}</p>`}).join('');return via}).join('');
- const rd=D.rounds.map(r=>`<div class="row" style="margin-top:10px"><b>${+r.from.slice(5)}→${+r.to.slice(5)}月</b>（合格${r.selCount}件・狙った日${r.days}日）</div>${vsTable(r.sel,r.all)}<p class="note" style="margin:3px 0">軸別：日末尾 ${stat(r.byAxis.matsu)}<br>日 ${stat(r.byAxis.hi)}<br>曜日 ${stat(r.byAxis.you)}</p>`).join('');
- const tot=`<div class="row" style="margin-top:10px"><b>3回合計</b></div>`+vsTable(T.sel,T.all);
- const decRows=D.dec.map(c=>`<div class="row" style="margin-top:6px"><b>${esc(stShort(c.s))} ${esc(mShort(c.grp))} ${esc(c.label)}</b>　n=${c.n}${few(c.n)}<br><span class="note">回転${c.g.idx}・RB${c.rb.idx}・合算${c.gs.idx}・○率${c.ok}%</span></div>`).join('');
- const mk=(D.marksCheck||[]).map(x=>`<p class="note" style="margin:2px 0">${x.alive?'🟦':'🟥'} ${esc(stShort(x.s))} ${esc(mShort(x.g))} ${esc(x.label)}：${x.alive?'残る':'消える'}${x.cell?`（11月 n=${x.cell.n}・回転${x.cell.g.idx}・RB${x.cell.rb.idx}・合算${x.cell.gs.idx}・○率${x.cell.ok}%）`:'（11月にその日の①なし）'}</p>`).join('');
- const ym=mv.ym in D.months?mv.ym:'2026-11';const MO=D.months[ym];
- const passCells=Object.entries(MO.cells).filter(([k,c])=>{const a=k.split('|');const pop=null;return c.g.idx!=null&&c.g.idx>=D.crit.g&&c.gs.idx!=null&&c.gs.idx>=D.crit.gs&&(c.rb.idx==null||c.rb.idx>=D.crit.rb)&&c.ok!=null&&c.ok>D.crit.ok}).map(([k,c])=>{const a=k.split('|');return{s:a[0],g:a[1],ax:a[2],v:a[3],c}}).sort((x,y)=>x.s.localeCompare(y.s,'ja')||x.g.localeCompare(y.g,'ja'));
- const axLb={matsu:'日末尾',hi:'日',you:'曜日'};
- const crows=passCells.map(x=>`<div class="row" style="margin-top:6px"><b>${esc(stShort(x.s))} ${esc(mShort(x.g))} ${x.ax==='matsu'?'日末尾'+x.v:x.ax==='hi'?x.v+'日':['日','月','火','水','木','金','土'][+x.v]+'曜'}</b>　n=${x.c.n}${few(x.c.n)}<br><span class="note">回転${x.c.g.idx}・RB${x.c.rb.idx}・合算${x.c.gs.idx}・○率${x.c.ok}%</span></div>`).join('');
+ const D=MV,md=s=>+s.slice(5,7)+'/'+ +s.slice(8),ymJ=s=>+s.slice(5,7)+'月';
+ const RC=['①','②','③','④','⑤'];
+ const num=x=>x==null?'−':x;
+ const cell3=c=>`回転${num(c.g.idx)}・RB${num(c.rb.idx)}・合算${num(c.gs.idx)}・○率${num(c.ok)}%`;
+ const stat4=s=>`n=${s.n}・回転${num(s.g)}・RB${num(s.rb)}・合算${num(s.gs)}・○率${num(s.ok)}%`;
+ const T=D.tomorrow;
+ const pk=T.picks.length?T.picks.map(p=>{const via=p.via.map(v=>`${esc(v.label)}（${cell3(v.cell)}、n=${v.cell.n}・${esc(v.tier)}）`).join('・');return `<div class="row" style="margin-top:6px"><b>${esc(stShort(p.s))} ${esc(mShort(p.g))} ${RC[p.rank-1]||p.rank} 《${esc(p.seat)}》</b> <span class="tag">${esc(p.tier)}</span><br><span class="note">理由：前の月 ${via}</span></div>`}).join(''):'<p class="note">前の月に基準を満たす所なし</p>';
+ const mids=['min','avg2','avg3','tt'];
+ const bRound=r=>`<div class="row" style="margin-top:10px"><b>${ymJ(r.from)}→${ymJ(r.to)}</b>（${r.days}日）</div>`+mids.map(mid=>`<div class="row">${esc(r.methods[mid].label)}：n=${r.methods[mid].n}・○率${num(r.methods[mid].ok)}%・3指数の平均${num(r.methods[mid].ixAvg)}</div>`).join('')+`<div class="row">全台：n=${r.all.n}・○率${num(r.all.ok)}%・3指数の平均${num(r.all.ixAvg)}</div>`;
+ const bTot=`<div class="row" style="margin-top:10px"><b>3回合計</b></div>`+mids.map(mid=>{const x=D.totalB.methods[mid];return `<div class="row">${D.totalB.winner===mid?'<b>':''}${esc(x.label)}：n=${x.n}・○率${num(x.ok)}%・3指数の平均${num(x.ixAvg)}・回ごとの1番 ${x.wins}回${D.totalB.winner===mid?'</b>':''}</div>`}).join('')+`<div class="row">全台：n=${D.totalB.all.n}・○率${num(D.totalB.all.ok)}%・3指数の平均${num(D.totalB.all.ixAvg)}</div><div class="row"><b>勝ち：${D.totalB.winner?esc(D.totalB.methods[D.totalB.winner].label):'差なし・今の総合のまま'}</b></div>`;
+ const aRound=r=>`<div class="row" style="margin-top:10px"><b>${ymJ(r.from)}→${ymJ(r.to)}</b>（合格${r.selCount}件・狙った日${r.days}日）</div><div class="row">狙った：${stat4(r.sel)}</div><div class="row">全台：${stat4(r.all)}</div><div class="row"><span class="note">日末尾別 狙った ${stat4(r.byAxis.matsu.sel)}／全台 ${stat4(r.byAxis.matsu.all)}<br>日別 狙った ${stat4(r.byAxis.hi.sel)}／全台 ${stat4(r.byAxis.hi.all)}<br>曜日別 狙った ${stat4(r.byAxis.you.sel)}／全台 ${stat4(r.byAxis.you.all)}</span></div>`;
+ const hon=D.dec.filter(c=>c.tier==='本命'),kou=D.dec.filter(c=>c.tier!=='本命');
+ const decRows=hon.map(c=>`<div class="row" style="margin-top:6px"><b>${esc(stShort(c.s))} ${esc(mShort(c.grp))} ${RC[c.rank-1]||c.rank} ${esc(c.label)}</b>　本命 n=${c.n}<br>${cell3(c)}</div>`).join('')+`<p class="note" style="margin-top:8px">候補（n3未満・${kou.length}件）：${kou.map(c=>`${esc(stShort(c.s))} ${esc(mShort(c.grp))}${RC[c.rank-1]||c.rank} ${esc(c.label)} n=${c.n}`).join('／')||'なし'}</p>`;
+ const mk=(D.marksCheck||[]).map(x=>`<p class="note" style="margin:2px 0">${x.alive?'🟦':'🟥'} ${esc(stShort(x.s))} ${esc(mShort(x.g))} ${esc(x.label)}：${x.alive?'残る（順位'+x.ranks.join('・')+'）':'消える'}${x.cell?`（順位①の前の月：n=${x.cell.n}・${cell3(x.cell)}）`:'（前の月にその軸の記録なし）'}</p>`).join('');
  m.innerHTML=`<div class="card"><h2>📅 月検証</h2>
- <p class="note">毎日の「店×機種内①」（狙いタブの順位1番）の結果を集め、店×機種ごとに日末尾別・日別・曜日別に分けて、回転・BB・RBを合計してから標準指数（新しい計算・ばらつき分解）に直し、○率も出すよ。軸の合格は「回転${D.crit.g}以上・RB${D.crit.rb}以上・合算${D.crit.gs}以上・○率${D.crit.ok}%より上」の4つ全部。前の月に合格した軸の値を、翌月に狙った事にして答え合わせするよ。比べる相手は、同じ日の全台。データは${esc(D.dataTo)}まで（${esc(D.gen)}作成）。</p>
- ${T.passed?'':`<p style="color:#d32f2f"><b>基準は未合格（参考）</b>：3回合計で、狙った方のRBと合算の両方が全台より上、を満たしていないよ</p>`}
- <h3>明日の狙い台（${md(D.tomorrow.date)}）</h3>${pk||'<p class="note">11月の合格に当たる①はないよ</p>'}
- <h3>12月に狙う一覧（11月の合格 ${D.dec.length}件）</h3>${decRows||'<p class="note">合格なし</p>'}</div>
- <div class="card"><h2>答え合わせ（3回）</h2>${rd}${tot}
- <h3>12/2の印との違い</h3>${mk}</div>
- <div class="card"><h2>月まとめ（合格した軸だけ）</h2><div class="row">${Object.keys(D.months).map(k=>`<button class="b sub ${k===ym?'on':''}" onclick="mvSet('ym','${k}')">${+k.slice(5)}月</button>`).join(' ')}</div>
- ${crows||'<p class="note">この月の合格はないよ</p>'}
- <p class="note">同点で①が決められなかった組：${D.ties.ambPairs}件（全${D.ties.groupPairs}組）。結果の取れなかった①：${D.ties.excl}件。</p></div>`}
+ <p class="note">毎日の「店×機種内①〜⑤」の結果を集め、店×機種×順位ごとに日末尾別・日別・曜日別に分けて、回転・RB・合算を合計してから標準指数（偏差値）に直し、○率も出すよ。軸の合格は「回転50以上・RB55以上・合算55以上・○率0%より上」の4つ全部。n3以上が本命、n3未満は候補。前の月に合格した軸の値を、翌月に狙った事にして答え合わせする。比べる相手は、同じ日の全台。対象は実際に狙う3店（五所・柏・石渡）。これは検証専用で、立回り報告の狙いの選び方は変えていないよ。データは${D.dataTo}まで（${D.gen}作成）。</p>
+ <h3>明日の狙い台（${md(T.date)}${T.region?'・地域は'+esc(T.region):''}）</h3>${pk}</div>
+ <div class="card"><h2>点数の作り方の比べ</h2><p class="note">前の月の候補の中から、その日に当てはまる候補で点数1番の台を選んだ場合の成績。並びは「当てはまる軸の数が多い順→点数」、地域は本命の数が多い方に寄せる。</p>${D.roundsB.map(bRound).join('')}${bTot}</div>
+ <div class="card"><h2>答え合わせ（3回）</h2>${D.roundsA.map(aRound).join('')}
+ <div class="row" style="margin-top:10px"><b>3回合計</b></div><div class="row"><b>狙った：${stat4(D.totalA.sel)}</b></div><div class="row">全台：${stat4(D.totalA.all)}</div><div class="row">${D.totalA.passed?'狙った方がRBと合算で全台を上回った':'狙った方はRBか合算で全台を上回れなかった'}</div></div>
+ <div class="card"><h2>今月の候補一覧（前の月の合格 ${D.dec.length}件）</h2>${decRows}</div>
+ <div class="card"><h2>12/2の印との違い</h2><p class="note">順位は問わず、どれかの順位で合格していれば「残る」。</p>${mk}
+ <p class="note">同点で①が一意に決まらない組：${D.ties.ambPairs}／${D.ties.groupPairs}組（${(D.ties.ambPairs/D.ties.groupPairs*100).toFixed(1)}%。同点のある日は${D.ties.ambDays}／${D.ties.days}日）</p></div>`}
 
 // ===== 設定 =====
 function setPage(){const set=setObj();const ms=[...new Set(S.rows.map(r=>r.m))].sort((a,b)=>a.localeCompare(b,'ja'));
