@@ -737,7 +737,7 @@ function gaStart(from,to,B){const set=setObj();const dset=new Set(S.rows.map(r=>
  GAC={key:gaKey(from,to,B),from,to,B,set,base:NC.stdBase(S.rows,set,to),days:dl,i:0,buckets:new Map(),maxRank:0,done:false,L:null}}
 function gaDay(st,D){const stores=[...new Set(S.rows.map(r=>r.s))].sort(storeCmp);const units=unitsFor({ss:ga.ss,d:D},stores,S.rows,st.set);
  const T=[];for(const u of units)for(const x of u.T)if(!ga.g||x.g===ga.g)T.push(x);T.sort(gaCmpT);let nn=0;
- for(const x of T){if(!inR(x))continue;const rank=++nn;if(rank>st.maxRank)st.maxRank=rank;
+ for(const x of T){if(!inR(x))continue;const rank=x.r3[2];if(rank>st.maxRank)st.maxRank=rank;
   const seat=x.kind==='t'?String(x.t):x.seat!=null?String(x.seat):null;if(seat==null)continue;
   const u=units.find(u=>u.s===x.s);if(!u||u.virt||u.date!==D)continue;
   const real=u.day.find(r=>String(r.t)===seat);if(!real)continue;
@@ -988,7 +988,7 @@ function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.m
   const sub=(x,rk)=>{x.seg=Object.assign({},x.seg);for(const sg of SEGS3){const gu=rk?GA3.get(sg+'|'+NC.segOf(date,sg)+'|'+rk):null;x.seg[sg]=gu?{o:!!gu.on,u:gu,mv:gu.tt}:{o:false,u:null,mv:null}}};
   const one=x=>{const ev={};let sc=0,ttS=0,ttN=0,miss=0,anyO=false;const win=(x.kind==='s'&&x.k)?String(x.k).split('~')[0].split('_')[0]:'';const exp=PAX[win]||null;const axes=exp||SEGS3;for(const sg of SEGS3){const ao=!!(x.seg[sg]&&x.seg[sg].o);ev[sg]=ao?'a':'x';if(ao)anyO=true}for(const sg of axes){const ao=!!(x.seg[sg]&&x.seg[sg].o);const u=x.seg[sg]&&x.seg[sg].u;if(u&&u.tt!=null&&okN(RA,u.ratio)){sc+=u.tt*(ao?(+MU.a[sg]||1):1);ttS+=u.tt;ttN++}else miss++}let op=0;for(const sg of axes)if(x.seg[sg]&&x.seg[sg].o)op+=(+(MU.p||{})[sg]||0);x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=exp?(ttN?sc/ttN:0):sc/3;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;const pvX=cfg.prevX!==false&&x.prev;x.mark=!pvX&&anyO?'○':''};
   const ban=x=>nxHas(x.g)||ceHas(x.ev);
-  for(const x of T){sub(x,x.rank);one(x);if(ban(x))x.mark='';if(x.parts){x.parts=x.parts.map(p=>Object.assign({},p));for(const p of x.parts){sub(p,x.rank);one(p);if(ban(p)){p.nx=1;p.mark=''}}x.mlist=x.parts.map(p=>({l:p.kind==='t'?'台番':p.label,sc:p.score,k:p.kind})).sort((p,q)=>q.sc-p.sc)}}
+  for(const x of T){sub(x,x.r3?x.r3[2]:'');one(x);if(ban(x))x.mark='';if(x.parts){x.parts=x.parts.map(p=>Object.assign({},p));for(const p of x.parts){sub(p,x.r3?x.r3[2]:'');one(p);if(ban(p)){p.nx=1;p.mark=''}}x.mlist=x.parts.map(p=>({l:p.kind==='t'?'台番':p.label,sc:p.score,k:p.kind})).sort((p,q)=>q.sc-p.sc)}}
   rankAll()}
  // ---- 表示（見出しタップの並べ替え・印のみ。順位は変えない）----
  const MO=NC.MARKS;const nat=(a,b)=>String(a).localeCompare(String(b),'ja',{numeric:true});
