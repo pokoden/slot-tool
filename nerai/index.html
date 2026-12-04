@@ -867,15 +867,9 @@ window.anMachSet=(i,k,v)=>{bord().mach[mkeys()[i]][k]=v;anDirty=true;NRC={};auto
 function borHtml(){const B=bord();const set=setObj();
  const inp=(p,w)=>`<input inputmode="decimal" type="text" step="any" value="${esc(bGet(p))}" placeholder="なし" style="width:${w||70}px" onchange="anB('${p}',this.value)">`;
  const groups=[...new Set(S.rows.map(r=>NC.groupOf(r.m,set)))].sort(gOrd());
- const blk=(t,k,extra)=>`<div class="card"><h2>${t}</h2>${extra||''}
- <div class="row"><label>店舗機種 上位 ${inp(k+'.sp')} %以内</label></div>
- <div class="row"><label>店舗機種項目日 上位 ${inp(k+'.dp')} %以内</label></div></div>`;
  const mk=mkeys();
  return`<div class="card"><h2>📏 ボーダー（共通）</h2>
  <div class="row"><label>検索割合 ${inp('ratio')} %以上</label></div></div>
- ${blk('🔄 回転','g',`<div class="row"><label>AT ${inp('g.at',80)} 回転以上</label><label>ノーマル ${inp('g.nm',80)} 回転以上</label></div>`)}
- ${blk('🔴 RB確率','rb')}
- ${blk('🟢 合算確率','gs')}
  <div class="card"><h2>🎰 機種ごとの確率ボーダー</h2>
  <div class="row"><select id="bm"><option value="">機種を選ぶ</option>${groups.filter(g=>!(g in B.mach)).map(g=>`<option value="${esc(g)}">${esc(mShort(g))}</option>`).join('')}</select><button class="b sub" onclick="anMachAdd()">追加</button></div>
  ${mk.map((g,i)=>`<div class="row" style="border-top:1px solid #eee;padding-top:6px"><b style="flex:1 1 100%" title="${esc(g)}">${esc(mShort(g))}</b><label>RB <input inputmode="decimal" type="text" step="any" value="${esc(B.mach[g].rb)}" style="width:70px" onchange="anMachSet(${i},'rb',this.value)"> 以下</label><label>合算 <input inputmode="decimal" type="text" step="any" value="${esc(B.mach[g].gs)}" style="width:70px" onchange="anMachSet(${i},'gs',this.value)"> 以下</label><button class="b sub" onclick="anMachDel(${i})">削除</button></div>`).join('')}</div>
