@@ -511,8 +511,8 @@ const storeCmp=(a,b)=>{const x=ST_ORD.indexOf(a.replace(/^マルハン/,'')),y=S
 function stSel(o,stores){if(!Array.isArray(o.ss))o.ss=o.s&&o.s!=='*'?[o.s]:(o.s==='*'?[]:[]);o.ss=o.ss.filter(x=>stores.includes(x));return o.ss}
 function unitsFor(st,stores,R,set){const A=unitsAll(st.d,stores,R,set);const sl=st.ss&&st.ss.length?st.ss:null;return sl?A.filter(u=>sl.includes(u.s)):A}
 const stChips=(w,ss,stores)=>`<div class="chips" style="margin:4px 0"><button class="${ss.length?'':'on'}" onclick="ssAll('${w}')">全店舗</button>${stores.map(x=>`<button class="${ss.includes(x)?'on':''}" onclick="ssTog('${w}','${esc(x).replace(/'/g,'')}')">${esc(stShort(x))}</button>`).join('')}</div>`;
-window.ssTog=(w,x)=>{const o=w==='tu'?tu:nr;const i=o.ss.indexOf(x);if(i>=0)o.ss.splice(i,1);else o.ss.push(x);(w==='tu'?touPage:nerPage)()};
-window.ssAll=w=>{(w==='tu'?tu:nr).ss=[];(w==='tu'?touPage:nerPage)()};
+window.ssTog=(w,x)=>{const o=w==='tu'?tu:nr;const i=o.ss.indexOf(x);if(i>=0)o.ss.splice(i,1);else o.ss.push(x);(w==='tu'?touPage:(tab==='hon'?honPage:nerPage))()};
+window.ssAll=w=>{(w==='tu'?tu:nr).ss=[];(w==='tu'?touPage:(tab==='hon'?honPage:nerPage))()};
 let WIC=null;const winI=()=>{if(!WIC||WIC.r!==S.rows)WIC={r:S.rows,w:NC.winIdx(S.rows,setObj())};return WIC.w};
 function touPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);const ss=stSel(tu,stores);
  const all=(ss.length||stores.length)!==1;const TD=curDate();
@@ -595,7 +595,7 @@ const ixFany=st=>{for(const k in ixFobj(st))return true;return false};
 function ixFset(st,k,on){const o=Object.assign({},ixFobj(st));if(on)o[k]=1;else delete o[k];st.ixF=o}
 const ixPass=(st,get)=>{const o=ixFobj(st);for(const k in o)if(!ixOk(get(k)))return false;return true};
 const ixSt=ctx=>ctx==='tu'?tu:ctx==='kn'?kn:nr;
-const ixGo=ctx=>ctx==='tu'?touPage():ctx==='kn'?kenRes():nerPage();
+const ixGo=ctx=>ctx==='tu'?touPage():ctx==='kn'?kenRes():(tab==='hon'?honPage():nerPage());
 function ixMenu(ev,ctx,k){ev.stopPropagation();ev.preventDefault();let p=$('ixpop');if(p&&p.dataset.ctx===ctx&&p.dataset.k===k){p.remove();return}if(p)p.remove();
  const st=ixSt(ctx);p=document.createElement('div');p.id='ixpop';p.dataset.ctx=ctx;p.dataset.k=k;p.dataset.t=Date.now();
  const so=ctx==='kn'?(st.so===k+'-'?'hi':st.so===k+'+'?'lo':''):(st.so===k?(st.rev?'lo':'hi'):'');
@@ -732,7 +732,7 @@ let avSc=0;window.addEventListener('scroll',()=>{if(!(tab==='ana'||tab==='ga'||t
 let ga=LS.get('nr_ga',{});if(ga.v!==1)ga={v:1,ax:'matsu',ss:[],g:'',val:'all',so:'t',rev:0,only:0};
 let GAC=null,gaBusy=0;
 const gaCmpT=(a,b)=>b.score-a.score||(b.tti??-1)-(a.tti??-1)||a.s.localeCompare(b.s,'ja')||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):String(a.seat==null?'':a.seat).localeCompare(String(b.seat==null?'':b.seat),'ja',{numeric:true})||a.g.localeCompare(b.g,'ja')||NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1);
-function gaKey(from,to,B){return[ga.ax,ga.g,ga.ss.join(','),from,to,JSON.stringify(B),S.rows.length].join('~')}
+function gaKey(from,to,B){return[ga.g,ga.ss.join(','),from,to,JSON.stringify(B),S.rows.length].join('~')}
 function gaStart(from,to,B){const set=setObj();const dset=new Set(S.rows.map(r=>r.d));const dl=[];for(let d=from;d<=to;d=NC.addDay(d,1))if(dset.has(d))dl.push(d);
  GAC={key:gaKey(from,to,B),from,to,B,set,base:NC.stdBase(S.rows,set,to),days:dl,i:0,buckets:new Map(),maxRank:0,done:false,L:null}}
 function gaDay(st,D){const stores=[...new Set(S.rows.map(r=>r.s))].sort(storeCmp);const units=unitsFor({ss:ga.ss,d:D},stores,S.rows,st.set);
@@ -743,15 +743,15 @@ function gaDay(st,D){const stores=[...new Set(S.rows.map(r=>r.s))].sort(storeCmp
   const real=u.day.find(r=>String(r.t)===seat);if(!real)continue;
   const V=effV(x.s,D,seat,real);if(V.g==null)continue;
   const row={s:x.s,m:real.m,t:seat,d:D,g:V.g,bb:V.bb||0,rb:V.rb||0};
-  const v=String(NC.segOf(D,ga.ax)),key=v+'|'+rank;let b=st.buckets.get(key);
-  if(!b)st.buckets.set(key,b={k:String(rank),v,cnt:0,g:0,bb:0,rb:0,okN:0,wRb:0,wGs:0,wg:0,tN:0,tAT:0,isT:true});
-  b.cnt++;b.g+=row.g;b.bb+=row.bb;b.rb+=row.rb;if(NC.okOf(row,st.set,st.base))b.okN++;
   const gr=NC.groupOf(real.m,st.set),pb=st.base.prob[gr]||{};
-  if(pb.rb&&pb.rb.m!=null&&pb.gs&&pb.gs.m!=null){b.wRb+=pb.rb.m*row.g;b.wGs+=pb.gs.m*row.g;b.wg+=row.g}
-  if(NC.typeOf(real.m,st.set)==='AT')b.tAT+=row.g;else b.tN+=row.g}}
-function gaFin(st){const B=st.B,cal=NC.calDays(st.from,st.to,ga.ax),L=[...st.buckets.values()];
+  for(const sg of SEGS3){const v=String(NC.segOf(D,sg)),key=sg+'|'+v+'|'+rank;let b=st.buckets.get(key);
+   if(!b)st.buckets.set(key,b={sg,k:String(rank),v,cnt:0,g:0,bb:0,rb:0,okN:0,wRb:0,wGs:0,wg:0,tN:0,tAT:0,isT:true});
+   b.cnt++;b.g+=row.g;b.bb+=row.bb;b.rb+=row.rb;if(NC.okOf(row,st.set,st.base))b.okN++;
+   if(pb.rb&&pb.rb.m!=null&&pb.gs&&pb.gs.m!=null){b.wRb+=pb.rb.m*row.g;b.wGs+=pb.gs.m*row.g;b.wg+=row.g}
+   if(NC.typeOf(real.m,st.set)==='AT')b.tAT+=row.g;else b.tN+=row.g}}}
+function gaFin(st){const B=st.B,cal={};for(const sg of SEGS3)cal[sg]=NC.calDays(st.from,st.to,sg);const L=[...st.buckets.values()];
  const hasB=v=>v!=null&&v!=='';
- for(const u of L){const nd=cal[u.v]||0;u.ratio=nd?u.cnt/nd:0;u.avg=u.g/u.cnt;u.rbR=u.g>0?u.rb/u.g:0;u.gsR=u.g>0?(u.bb+u.rb)/u.g:0;u.okR=u.cnt?u.okN/u.cnt:0;u.typ=u.tAT>u.tN?'AT':'N'}
+ for(const u of L){const nd=(cal[u.sg]||{})[u.v]||0;u.ratio=nd?u.cnt/nd:0;u.avg=u.g/u.cnt;u.rbR=u.g>0?u.rb/u.g:0;u.gsR=u.g>0?(u.bb+u.rb)/u.g:0;u.okR=u.cnt?u.okN/u.cnt:0;u.typ=u.tAT>u.tN?'AT':'N'}
  const pool=L.filter(u=>!hasB(B.ratio)||u.ratio*100>=+B.ratio),inP=new Set(pool);
  const sg=NC.stat(pool.map(u=>u.avg)),s1={rb:NC.stat(pool.map(u=>u.rbR)),gs:NC.stat(pool.map(u=>u.gsR))},sok=NC.stat(pool.map(u=>u.okR));
  const val={g:u=>u.avg,rb:u=>u.rbR,gs:u=>u.gsR};
@@ -811,7 +811,7 @@ ${borHtml()}
  const cmpF=(a,b)=>{if(!col)return 0;let va=col.get(a),vb=col.get(b);const na=va==null,nb=vb==null;if(na||nb)return na&&nb?0:na?1:-1;if(va===vb)return 0;const d=col.best==='lo'?(va<vb?-1:1):(va>vb?-1:1);return ga.rev?-d:d};
  const nat=(a,b)=>ACOL.compare(String(a.k),String(b.k))||(+a.v-+b.v);
  const tie=(a,b)=>nat(a,b);
- const L0=GAC.L.filter(u=>ga.val==='all'||u.v===String(ga.val));
+ const L0=GAC.L.filter(u=>u.sg===ga.ax&&(ga.val==='all'||u.v===String(ga.val)));
  let A=L0.slice();if(ga.only)A=A.filter(u=>u.on);
  A.sort((a,b)=>ga.so==='std'?(tie(a,b)||(+a.v-+b.v)):col?(cmpF(a,b)||tie(a,b)):(ga.rev?-1:1)*tie(a,b));
  const st={};for(const c of COLS)if(c.vis){st[c.k]=mm(L0.map(c.get));st[c.k].n=L0.length}
@@ -875,57 +875,10 @@ function nerCfg(){const c=S.an.nerai||(S.an.nerai=JSON.parse(JSON.stringify(NC.D
  const EV0={a:{o:'○',c:''},x:{o:'×',c:'#C0C0C0'}};c.evs=c.evs||{};{const e=c.evs.a;if(e&&e.o==null&&e.t!=null){e.o=(e.t==='◎'||e.t==='○')?e.t:'○';delete e.t}c.evs={a:Object.assign({},EV0.a,c.evs.a||{}),x:Object.assign({},EV0.x,c.evs.x||{})}}
  const MU0={matsu:1.5,hi:1.25,you:1.5,all:1.35};c.mul=c.mul||{};c.mul.a=Object.assign({},MU0,c.mul.a);c.mul.p=Object.assign({matsu:0,hi:0,you:0,all:0},c.mul.p);delete c.mul.s;delete c.ew;return c}
 // 分析タブの期間を使う。終わりは狙う日の前日まで
-// ===== 本狙い（仮狙いと同じ形の一覧。○と数値は月分析を参照。日付は仮狙いと共通）=====
-let hon=LS.get('nr_hon',{v:1});if(hon.v!==1)hon={v:1};
-window.honAx=k=>{ga.ax=k;ga.val='all';LS.set('nr_ga',ga);honPage()};
-window.honTog=x=>{const i=ga.ss.indexOf(x);if(i>=0)ga.ss.splice(i,1);else ga.ss.push(x);LS.set('nr_ga',ga);honPage()};
-window.honAll=()=>{ga.ss=[];LS.set('nr_ga',ga);honPage()};
-window.honReset=()=>{ga.ss=[];ga.g='';LS.set('nr_ga',ga);honPage()};
-window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;const R=S.rows;let first='9',last='0';for(const r of R){if(r.d<first)first=r.d;if(r.d>last)last=r.d}const PD=anPer();gaStart(PD.from||first,PD.to||last,B);gaKick();honPage()};
-window.honDate=v=>{if(!isDate(v)){honPage();return}let lo='9',hi='0';for(const r of S.rows){if(r.d<lo)lo=r.d;if(r.d>hi)hi=r.d}const mx=NC.addDay(hi,NPV().nrMax);if(v<lo)v=lo;if(v>mx)v=mx;nr.d=v;LS.set('nr_list',nr);honPage()};
-function honPage(){if(ga.ax==='all'){ga.ax='matsu';ga.val='all'}const R=S.rows,set=setObj();const B=bordEff();B.allL=B.axL;delete B.axL;
- if(!nr.d)nr.d=S.dmax;
- const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);ga.ss=ga.ss.filter(x=>stores.includes(x));
- let first='9',last='0';for(const r of R){if(r.d<first)first=r.d;if(r.d>last)last=r.d}
- const PD=anPer();const from=PD.from||first,to=PD.to||last;
- const st=!GAC||GAC.key!==gaKey(from,to,B)?'none':GAC.done?'done':'busy';
- if(st==='busy')gaKick();
- const groups=[...new Set(R.map(r=>NC.groupOf(r.m,set)))].sort((a,b)=>a.localeCompare(b,'ja'));if(ga.g&&!groups.includes(ga.g))ga.g='';
- LS.set('nr_ga',ga);
- const sel=(id,L,v)=>`<select onchange="ga.${id}=this.value;LS.set('nr_ga',ga);honPage()">${L.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
- const head=`<div class="card"><h2>🎯 本狙い</h2>
- <div class="row"><input type="date" value="${esc(nr.d)}" min="${first}" max="${last}" onchange="honDate(this.value)" style="width:150px;font-size:16px"></div>
- <div class="chips">${SEGS3.map(k=>`<button class="${ga.ax===k?'on':''}" onclick="honAx('${k}')">${AXN[k]}</button>`).join('')}</div>
- <div class="chips" style="margin:4px 0"><button class="${ga.ss.length?'':'on'}" onclick="honAll()">全店舗</button>${stores.map(x=>`<button class="${ga.ss.includes(x)?'on':''}" onclick="honTog('${esc(x)}')">${esc(stShort(x))}</button>`).join('')}</div>
- <div class="row">${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),ga.g)}</div>
- <div class="row"><button class="b sub" onclick="honReset()">条件リセット</button><button class="b" onclick="honLoad()">読み込み</button></div>
- <p class="note">日付は仮狙いと共通。条件は月分析と共通で、読み込みを押すと月分析と本狙いが集計されるよ（期間は台分析の検索期間）。○と数値は月分析の、その順位の結果だよ。</p></div>`;
- if(st==='none'){$('main').innerHTML=head+`<div class="card"><p class="note">まだ読み込んでいないよ。「読み込み」を押すと集計を始めるよ。</p></div>`;return}
- if(st==='busy'){$('main').innerHTML=head+`<div class="card"><p>計算中… ${GAC.i}／${GAC.days.length}日</p><p class="note">期間の各日について、その日の仮狙いを出し直して順位ごとの実績を集めているよ。</p></div>`;return}
- const units=unitsFor({ss:ga.ss,d:nr.d},stores,R,set);
- const T=[];for(const u of units)for(const x of u.T)if(!ga.g||x.g===ga.g)T.push(x);T.sort(gaCmpT);
- const vD=String(NC.segOf(nr.d,ga.ax));
- const byRank=new Map();for(const u of GAC.L)if(String(u.v)===vD)byRank.set(+u.k,u);
- const P=(g,n)=>NC.fmtP(NC.den(g,n));
- let nn=0;const rows=[];
- for(const x of T){if(!inR(x))continue;const rank=++nn;const gu=byRank.get(rank)||null;
-  const seat=x.kind==='t'?String(x.t):x.seat!=null?String(x.seat):null;
-  const lab=x.kind==='t'?String(x.t):x.label;
-  const cv=gu?[gu.cnt,Math.round(gu.avg).toLocaleString(),P(gu.g,gu.rb),P(gu.g,gu.bb+gu.rb),gu.okR==null?'':Math.round(gu.okR*100)+'%',gu.tt==null?'':gu.tt]:['','','','','',''];
-  rows.push(`<tr${gu&&gu.on?' class="okr"':''}><td class="fix fs l" title="${esc(x.m)}"><b>${esc(stShort(x.s))}</b><span class="mn">${esc(mShort(x.g))}</span></td>${seat==null?'<td class="seat un">未定</td>':`<td class="seat">${esc(seat)}</td>`}<td class="l tn ${x.kind==='s'?'sl':''}" style="white-space:nowrap">${esc(lab)}</td><td><b>${rank}番狙い</b></td><td style="text-align:center">${gu&&gu.on?'<span class="mk a">○</span>':''}</td>${cv.map(c=>`<td>${c}</td>`).join('')}</tr>`)}
- $('main').innerHTML=head+`<div class="card"><h2>🎯 本狙いリスト</h2>
- <div class="tw"><table><tr><th class="fix fs l">店舗<br>機種</th><th>着席<br>台番</th><th class="l">狙い</th><th>狙い順</th><th>○</th><th colspan="6" class="gl gr">月分析（${AXN[ga.ax]}）</th></tr>
- <tr><th></th><th></th><th></th><th></th><th></th>${['件数','回転','RB<br>確率','合算','合格率','指数'].map((t,i)=>`<th class="${i===0?'gl':''}${i===5?' gr':''}">${t}</th>`).join('')}</tr>
- ${rows.join('')||'<tr><td colspan="11">狙いがないよ</td></tr>'}</table></div></div>`}
-function nerFor(store,date,members,tRanks){const k=store+'|'+date;if(NRC[k])return NRC[k];const set=setObj();
- let first='9';for(const r of S.rows)if(r.s===store&&r.d<first)first=r.d;
- const PD=anPer();let from=PD.from||first;let to=PD.to||'9999-12-31';const pv=NC.addDay(date,-1);if(to>pv)to=pv;
- // Nヶ月ボタンで選んだときは、狙う日の前の月までのNヶ月（例：3ヶ月・10/16→7/1〜9/30）
- if(+PD.m>0){const[y,m]=date.slice(0,7).split('-').map(Number);from=ymOf(y,m-1-(+PD.m))+'-01';to=NC.addDay(date.slice(0,7)+'-01',-1)}
- // 直近nヶ月（mが負数）のときは、狙う日の前日までの直近nヶ月
- if(+PD.m<0){to=pv;from=NC.addDay(addMonS(pv,+PD.m),1)}
- const base=NC.stdBase(S.rows,set,to);
- const hasPrev=NC.storeHas(S.rows,store,pv);const L=NC.neraiList(S.rows,set,base,allRanks(),{store,date,members,tRanks,from,to,border:bordEff(),marks:S.an.marks||{},cfg:nerCfg(),hasPrev});L.from=from;L.to=to;nrEval(L,store,date,from,to);return NRC[k]=L}
+// ===== 本狙い（仮狙いと同じページ。違うのは参照先が月分析なだけ） =====
+function honPage(){listPage('hon')}
+window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;if(!(B.from&&B.to))return;const st=gaStart(B.from,B.to,B);if(st)gaKick(st)};
+
 // 狙いの評価：台分析で○の区分だけ印を付ける（各種数値設定の「台分析で○」の印と色）。
 // 狙わない機種（狙い・図面・当日の印から外す）
 const nxL=()=>Array.isArray(npObj().nx)?npObj().nx:[];const nxHas=g=>nxL().includes(g);
@@ -965,10 +918,10 @@ const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&NC.normDate(v)===v;
 // 狙いの日付（当日・分析もこの日付に合わせる）。未設定なら全店舗の最終日の翌日
 function curDate(){if(!isDate(nr.d)){let hi='0';for(const r of S.rows)if(r.d>hi)hi=r.d;nr.d=hi==='0'?'':NC.addDay(hi,1);LS.set('nr_nr',nr)}return nr.d}
 window.nrDate=v=>{if(!isDate(v)){nerPage();return}let lo='9',hi='0';for(const r of S.rows){if(r.d<lo)lo=r.d;if(r.d>hi)hi=r.d}
- const mx=NC.addDay(hi,NPV().nrMax);if(v<lo)v=lo;if(v>mx)v=mx;nr.d=v;nerPage()};
-window.nrDef=()=>{nr.so='def';nr.rev=0;nr.ixF='';nerPage()};
-window.nrSo=k=>{if(nr.so===k)nr.rev=nr.rev?0:1;else{nr.so=k;nr.rev=0}nerPage()};
-window.nrOnly=()=>{nr.only=nr.only?0:1;nerPage()};
+ const mx=NC.addDay(hi,NPV().nrMax);if(v<lo)v=lo;if(v>mx)v=mx;nr.d=v;(tab==='hon'?honPage:nerPage)()};
+window.nrDef=()=>{nr.so='def';nr.rev=0;nr.ixF='';(tab==='hon'?honPage:nerPage)()};
+window.nrSo=k=>{if(nr.so===k)nr.rev=nr.rev?0:1;else{nr.so=k;nr.rev=0}(tab==='hon'?honPage:nerPage)()};
+window.nrOnly=()=>{nr.only=nr.only?0:1;(tab==='hon'?honPage:nerPage)()};
 const COMBO_L={matsu:'末尾',hi:'日',you:'曜日',all:'全'};
 window.nrML=(ev,i)=>{ev.stopPropagation();let p=$('mlp');if(p&&p.dataset.i==String(i)){p.remove();return}if(p)p.remove();const L=_ml[i];if(!L)return;p=document.createElement('div');p.id='mlp';p.dataset.i=i;p.dataset.t=Date.now();
  p.style.cssText='position:fixed;z-index:50;background:#fff;border:2px solid #1f5fd6;border-radius:8px;padding:6px 10px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:80vw';
@@ -995,16 +948,21 @@ function neraiKbn(x, date){
   }
   return'位置';
 }
-function nerPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);const ss=stSel(nr,stores);
+function nerPage(){listPage('ner')}
+function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);const ss=stSel(nr,stores);
  const all=(ss.length||stores.length)!==1;
  curDate();if(nr.so==='sdv')nr.so='def';if(nr.v!==109){nr.v=109;nr.so='def';nr.rev=0}if(!nr.so)nr.so='def';if(!nr.ixF)nr.ixF='';
  LS.set('nr_nr',nr);const cfg=nerCfg();
  let first='9',last='0';for(const r of R){if(r.d<first)first=r.d;if(r.d>last)last=r.d}
+ if(mode==='hon'){const B=bordEff();B.allL=B.axL;delete B.axL;const hst=B.from&&B.to?(GAC.key===gaKey(B.from,B.to,B)?(GAC.done?'done':'busy'):'none'):'none';
+  if(hst!=='done'){const groupsH=[...new Set(R.map(r=>NC.groupOf(r.m,set)))].sort((a,b)=>a.localeCompare(b,'ja'));if(nr.g&&!groupsH.includes(nr.g))nr.g='';
+   const selH=(id,Lx,v)=>`<select onchange="nr.${id}=this.value;honPage()">${Lx.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+   $('main').innerHTML=`${asBar()}<div class="card"><h2>🏆 狙いリスト</h2>${stChips('nr',ss,stores)}<div class="row">${selH('g',[['','すべての機種']].concat(groupsH.slice().sort(gOrd()).map(g=>[g,mShort(g)])),nr.g||'')}</div><div class="row"><input type="date" value="${esc(nr.d)}" min="${first}" max="${NC.addDay(last,NPV().nrMax)}" onchange="nrDate(this.value)" style="width:150px;font-size:16px"><button class="b sub" onclick="nrDef()">標準の並びに戻す</button></div><div class="row"><button class="b sub" onclick="nr.g='';ssAll('nr')">条件リセット</button><button class="b" onclick="honLoad()">読み込み</button></div></div><div class="card">${hst==='busy'?`計算中… ${GAC.doneDays}／${GAC.totalDays}日`:'月分析の読み込みがまだだよ。「読み込み」を押すと月分析と本狙いを計算するよ'}</div>`;return}}
  const units=unitsFor({ss,d:nr.d},stores,R,set);const dset=[...new Set(units.map(u=>u.date))].sort();const date=dset.length?dset[dset.length-1]:(isDate(nr.d)?nr.d:'');const oneDate=dset.length<=1;
  const groups=[...new Set(units.flatMap(u=>u.L.map(x=>x.g)))].sort((a,b)=>a.localeCompare(b,'ja'));if(nr.g&&!groups.includes(nr.g))nr.g='';
  const P=(g,n)=>NC.fmtP(NC.den(g,n));const f=fmtI;
  const segv=(sg,dt)=>sg==='all'?'':sg==='matsu'?NC.segOf(dt,'matsu')+'の日':sg==='hi'?NC.segOf(dt,'hi')+'日':'日月火水木金土'[NC.segOf(dt,'you')]+'曜';
- const sel=(id,Lx,v)=>`<select onchange="nr.${id}=this.value;nerPage()">${Lx.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+ const sel=(id,Lx,v)=>`<select onchange="nr.${id}=this.value;${mode==='hon'?'honPage':'nerPage'}()">${Lx.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
 
  // ---- 並べ方と順位：いま選んでいる範囲（店舗・機種・日）の中の全候補で決める ----
  const T=[];for(const u of units)for(const x of u.T)if(!nr.g||x.g===nr.g)T.push(Object.assign({date:u.date,virt:u.virt},x));
@@ -1012,13 +970,17 @@ function nerPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=
  // 同じ点数（ぴったり同じ）は、店舗→台番の小さい順
  const cmpT=(a,b)=>b.score-a.score||(b.tti??-1)-(a.tti??-1)||a.s.localeCompare(b.s,'ja')||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):String(a.seat==null?'':a.seat).localeCompare(String(b.seat==null?'':b.seat),'ja',{numeric:true})||a.g.localeCompare(b.g,'ja')||NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1);
  // 標準の並び：印があって×じゃない行を点数の高い順に上へ、そのあとにそれ以外（これも点数順）
- T.sort(cmpT);
- // 順位：印があって×じゃない行を点数の高い順に 1,2,3…。同じ店舗で着席台番が同じ（未定は除く）行は、いちばん点数が高い1行だけに番号を付け、ほかは空白（番号は使わない）
- const seen=new Set();let nn=0;
- for(const x of T){x.rank='';if(!inR(x))continue;x.rank=++nn}
- T.forEach((x,i)=>x.pos=i);
- // 標準の並び（表示だけ）：店舗（固定順）→機種（プルダウン順）→台番の行（台番順）→その機種の状態の行（状態の並び順）
- {T.slice().sort((a,b)=>storeCmp(a.s,b.s)||gS(a.s,a.g,b.g)||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1)).forEach((x,i)=>x.dpos=i)}
+ // 順位：印があって×じゃない行を点数の高い順に 1,2,3…
+ const rankAll=()=>{T.sort(cmpT);let nn=0;for(const x of T){x.rank='';if(!inR(x))continue;x.rank=++nn}T.forEach((x,i)=>x.pos=i);
+  {T.slice().sort((a,b)=>storeCmp(a.s,b.s)||gS(a.s,a.g,b.g)||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1)).forEach((x,i)=>x.dpos=i)}};
+ rankAll();
+ // 本狙い：仮狙いの順位で月分析の結果を引き、○・点数・印を月分析の数字で付け直して並べ直す
+ if(mode==='hon'){const GA3=new Map();for(const u of GAC.L)GA3.set(u.sg+'|'+u.v+'|'+u.k,u);const RA=bordEff().ratio,MU=cfg.mul,okN=(rt,v)=>rt===''||rt==null||!isFinite(+rt)||(v||0)*100+1e-9>=+rt;const PAX={matsu:['matsu'],dou:['hi'],you:['you']};
+  const sub=(x,rk)=>{x.seg=Object.assign({},x.seg);for(const sg of SEGS3){const gu=rk?GA3.get(sg+'|'+NC.segOf(date,sg)+'|'+rk):null;x.seg[sg]=gu?{o:!!gu.on,u:gu,mv:gu.tt}:{o:false,u:null,mv:null}}};
+  const one=x=>{const ev={};let sc=0,ttS=0,ttN=0,miss=0,anyO=false;const win=(x.kind==='s'&&x.k)?String(x.k).split('~')[0].split('_')[0]:'';const exp=PAX[win]||null;const axes=exp||SEGS3;for(const sg of SEGS3){const ao=!!(x.seg[sg]&&x.seg[sg].o);ev[sg]=ao?'a':'x';if(ao)anyO=true}for(const sg of axes){const ao=!!(x.seg[sg]&&x.seg[sg].o);const u=x.seg[sg]&&x.seg[sg].u;if(u&&u.tt!=null&&okN(RA,u.ratio)){sc+=u.tt*(ao?(+MU.a[sg]||1):1);ttS+=u.tt;ttN++}else miss++}let op=0;for(const sg of axes)if(x.seg[sg]&&x.seg[sg].o)op+=(+(MU.p||{})[sg]||0);x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=exp?(ttN?sc/ttN:0):sc/3;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;const pvX=cfg.prevX!==false&&x.prev;x.mark=!pvX&&anyO?'○':''};
+  const ban=x=>nxHas(x.g)||ceHas(x.ev);
+  for(const x of T){sub(x,x.rank);one(x);if(ban(x))x.mark='';if(x.parts){x.parts=x.parts.map(p=>Object.assign({},p));for(const p of x.parts){sub(p,x.rank);one(p);if(ban(p)){p.nx=1;p.mark=''}}x.mlist=x.parts.map(p=>({l:p.kind==='t'?'台番':p.label,sc:p.score,k:p.kind})).sort((p,q)=>q.sc-p.sc)}}
+  rankAll()}
  // ---- 表示（見出しタップの並べ替え・印のみ。順位は変えない）----
  const MO=NC.MARKS;const nat=(a,b)=>String(a).localeCompare(String(b),'ja',{numeric:true});
  const SV=k=>{const m=k.match(/^c_(matsu|hi|you)_(\d)$/);
@@ -1064,14 +1026,14 @@ function nerPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=
  const head='<tr>'+TH('sm','店舗<br>機種','fix fs','rowspan="2"')+TH('seat','着席<br>台番','','rowspan="2"')+TH('label','狙い','','rowspan="2"')+TH('kbn','狙い<br>区分','','rowspan="2"')
   +`<th class="s ${nr.only?'on':''}" rowspan="2" onclick="nrOnly()">狙い<br>印${nr.only?'<br>のみ':''}</th>`
   +EVS.map(sg=>TH('e_'+sg,SEGN[sg]+'<br>評価','ox3','rowspan="2"')).join('')+TH('prev','前日<br>評価','ox3','rowspan="2"')+TH('opt','○の<br>点数','','rowspan="2"')+TH('ix','指数<br>点数','','rowspan="2"')+TH('score','総合<br>点数','','rowspan="2"')+TH('rank','狙い<br>順','','rowspan="2"') +SEGS3.map(gh).join('')+(hasH?`<th colspan="15" class="gl hl gr">${date?(+date.slice(5,7))+'/'+(+date.slice(8))+' ':''}当日履歴</th>`:'')+'</tr><tr>'
-  +SEGS3.map(sg=>['件数','回転','RB<br>確率','合算','合格率','指数'].map((t,i)=>TH('c_'+sg+'_'+i,t,(i===0?'gl':'')+(i===5?' gr':''))).join('')).join('')+(hasH?['回転','BB','RB','BB<br>確率','RB<br>確率','合算','回転<br>指数','RB<br>指数','合算<br>指数','総合<br>指数','○','狙い<br>印','全店舗','店舗内','店舗機種'].map((t,i)=>{const ik={6:'h_ig',7:'h_irb',8:'h_igs',9:'h_it'}[i];if(i===10)return `<th class="s ${nr.hok?'on':''}" onclick="nr.hok=nr.hok?0:1;nerPage()">○${nr.hok?'<br>のみ':''}</th>`;if(ik)return `<th class="s ${nr.so===ik||ixFon(nr,ik)?'on':''}" onclick="ixMenu(event,'nr','${ik}')">${t}</th>`;return `<th class="${i===0?'gl hl':''}${i===14?' gr':''}">${t}</th>`}).join(''):'')+'</tr>';
+  +SEGS3.map(sg=>['件数','回転','RB<br>確率','合算','合格率','指数'].map((t,i)=>TH('c_'+sg+'_'+i,t,(i===0?'gl':'')+(i===5?' gr':''))).join('')).join('')+(hasH?['回転','BB','RB','BB<br>確率','RB<br>確率','合算','回転<br>指数','RB<br>指数','合算<br>指数','総合<br>指数','○','狙い<br>印','全店舗','店舗内','店舗機種'].map((t,i)=>{const ik={6:'h_ig',7:'h_irb',8:'h_igs',9:'h_it'}[i];if(i===10)return `<th class="s ${nr.hok?'on':''}" onclick="nr.hok=nr.hok?0:1;${mode==='hon'?'honPage':'nerPage'}()">○${nr.hok?'<br>のみ':''}</th>`;if(ik)return `<th class="s ${nr.so===ik||ixFon(nr,ik)?'on':''}" onclick="ixMenu(event,'nr','${ik}')">${t}</th>`;return `<th class="${i===0?'gl hl':''}${i===14?' gr':''}">${t}</th>`}).join(''):'')+'</tr>';
  const mx=NC.addDay(last,NPV().nrMax);
  const num=(path,v,w)=>`<input inputmode="decimal" type="text" step="any" value="${esc(v)}" style="width:${w||60}px" onchange="nrSet('${path}',this.value)">`;
  
  const stat=asBar();
  $('main').innerHTML=`${stat}${autoOn()&&date?autoLine(ss.length?ss:stores,date):''}<div class="card"><h2>🏆 狙いリスト ${(()=>{const PD=anPer();const md=d=>d?+d.slice(5,7)+'/'+ +d.slice(8,10):'';let f='',t='';if(nr.d){const date=nr.d;if(+PD.m>0){const[y,m]=date.slice(0,7).split('-').map(Number);f=ymOf(y,m-1-(+PD.m))+'-01';t=NC.addDay(date.slice(0,7)+'-01',-1)}else if(+PD.m<0){const pv=NC.addDay(date,-1);t=pv;f=NC.addDay(addMonS(pv,+PD.m),1)}else{f=PD.from||'';t=PD.to||'';const pv=NC.addDay(date,-1);if(t>pv)t=pv}}return f&&t?'分析期間 '+md(f)+'〜'+md(t):''})()}</h2>
  ${stChips('nr',ss,stores)}<div class="row">${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),nr.g||'')}</div>
- <div class="row"><button class="b sub" onclick="nrDef()">標準の並びに戻す</button><button class="b sub" onclick="nr.g='';ssAll('nr')">条件リセット</button></div>
+ ${mode==='hon'?`<div class="row"><input type="date" value="${esc(nr.d)}" min="${first}" max="${mx}" onchange="nrDate(this.value)" style="width:150px;font-size:16px"><button class="b sub" onclick="nrDef()">標準の並びに戻す</button></div><div class="row"><button class="b sub" onclick="nr.g='';ssAll('nr')">条件リセット</button><button class="b" onclick="honLoad()">読み込み</button></div>`:`<div class="row"><button class="b sub" onclick="nrDef()">標準の並びに戻す</button><button class="b sub" onclick="nr.g='';ssAll('nr')">条件リセット</button></div>`}
  <div class="tw"><table>${head}${body}</table></div>${T.length?'':`<div class="row">${units.length?'狙いがないよ':'その日のデータがないよ'}</div>`}
 </div>`}
 window.nrEvs=(k,f,v)=>{const c=nerCfg();if(!c.evs[k])c.evs[k]={o:'',c:''};c.evs[k][f]=String(v).trim().slice(0,f==='c'?9:2);anDirty=true;NRC={};autoSave();nrRe()};
