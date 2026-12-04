@@ -828,7 +828,7 @@ ${borHtml()}
   if(c.grp!==undefined&&/^(tk|hy)/.test(c.k))th2.push(`<th class="${cls}" onclick="gaSo('${c.k}')">${c.th}</th>`);else th1.push(`<th rowspan="2" class="${cls}" onclick="gaSo('${c.k}')">${c.th}</th>`)}
  const oldScroll=document.querySelector('#main .tw');const sl0=oldScroll?oldScroll.scrollLeft:0;
  $('main').innerHTML=head+`${A.length?`<div class="tw"><table id="avt" style="table-layout:fixed;width:${ACW.reduce((a,b)=>a+b,0)}px"><colgroup>${ACW.map(w=>`<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th class="fix f1 s ${ga.so==='v'?'on':''}" rowspan="2" onclick="gaSo('v')">指定日</th><th class="fix f2 s ${ga.so==='t'?'on':''}" rowspan="2" onclick="gaSo('t')">順位</th>${th1.join('')}</tr><tr>${th2.join('')}</tr></thead><tbody id="avb"></tbody></table></div>`:'<div class="card"><p class="note">データがないよ</p></div>'}
- <div class="card"><p class="note">順位は仮狙いタブと同じ付け方（全店舗・全機種の通し順位）。着席台番が未定の狙いと、その日データが無い店の狙いは実績に入らないよ。標準指数の確率は、選ばれた台の機種ごとの母集団の率を回転数で混ぜて比べている。</p></div>`;
+ <div class="card"><p class="note">順位は店舗機種の中での順番（仮狙いの狙い印①②の数字）。着席台番が未定の狙いと、その日データが無い店の狙いは実績に入らないよ。標準指数の確率は、選ばれた台の機種ごとの母集団の率を回転数で混ぜて比べている。</p></div>`;
  if(A.length)avPaint(true);const nw=document.querySelector('#main .tw');if(nw)nw.scrollLeft=sl0}
 window.gaAx=k=>{ga.ax=k;ga.val='all';ga.so='t';ga.rev=0;gaPage()};
 window.gaSo=k=>{if(ga.so===k)ga.rev=ga.rev?0:1;else{ga.so=k;ga.rev=0}gaPage()};
