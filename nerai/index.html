@@ -147,7 +147,7 @@ document.addEventListener('focusin',ev=>{const e=ev.target;if(!isN(e))return;fe=
 document.addEventListener('click',ev=>{const e=ev.target;if(e!==fe||Date.now()-ft>500)return;fe=null;toEnd(e)},true);
 let se=null;document.addEventListener('focusin',ev=>{if(isN(ev.target))se=ev.target},true);document.addEventListener('selectionchange',()=>{const e=se;if(!e||document.activeElement!==e||Date.now()-ft>500)return;se=null;toEnd(e)})})();
 </script>
-<script src="core.js?v=105"></script><script src="auto.js?v=104"></script>
+<script src="core.js?v=106"></script><script src="auto.js?v=105"></script>
 <script src="layouts.js?v=1"></script>
 <script src="check.js?v=2"></script>
 <script>
@@ -157,7 +157,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const API='https://api.github.com/repos/pokoden/slot-data/';
 const tok=()=>LS.get('v2_token','');
-const TABS=[['imp','取り込み'],['ken','日別集計'],['kb','項目別集計'],['tou','当日'],['zu','図面'],['ner','仮狙い'],['mv','月検証'],['ana','台分析'],['ga','月分析'],['np','各種数値設定'],['sc','標準指数チェック'],['set','設定']];
+const TABS=[['imp','取り込み'],['ken','日別集計'],['kb','項目別集計'],['tou','当日'],['zu','図面'],['hon','本狙い'],['ana','台分析'],['ner','仮狙い'],['ga','月分析'],['np','各種数値設定'],['sc','標準指数チェック'],['set','設定']];
 let tab=LS.get('nr_tab','imp');if(!TABS.some(t=>t[0]===tab&&!t[2]))tab='imp';
 // 状態
 let anDirty=false,zuDirty=false;
@@ -213,7 +213,8 @@ function nav(){$('nav').innerHTML=TABS.map(t=>`<button class="${t[0]===tab?'on':
 window.go=t=>{if(t!==tab&&anDirty){clearTimeout(asT);asRun()}if(zuDirty&&t!==tab&&!confirm('図面が未保存だよ。保存しないで移動する？'))return;if(t!==tab&&zuDirty){zuDirty=false;S.zu=JSON.parse(S.zuSaved);S.zimgNew={};NRC={}}tab=t;LS.set('nr_tab',t);bust();render()};
 function render(){if(tab==='pc')tab='ner';if(S.loaded)npApply();nav();const m=$('main');
  if(!S.loaded){m.innerHTML=`<div class="card"><h2>読み込めなかったよ</h2><p class="note ng">${esc(S.loadErr)}</p><button class="b" onclick="reload()">もう一度読む</button></div>${tokCard()}`;return}
- try{if(tab==='imp')return impPage();if(tab==='set')return setPage();if(tab==='tou')return touPage();if(tab==='ana')return anaPage();if(tab==='ga')return gaPage();if(tab==='np')return npPage();if(tab==='sc')return scPage();if(tab==='ner')return nerPage();if(tab==='mv')return mvPage();if(tab==='zu')return zuPage();if(tab==='ken')return kenPage();if(tab==='kb')return kbPage();if(tab==='pc')return pcPage()}
+ try{if(tab==='imp')return impPage();if(tab==='set')return setPage();if(tab==='tou')return touPage();if(tab==='hon')return honPage();
+ if(tab==='ana')return anaPage();if(tab==='ga')return gaPage();if(tab==='np')return npPage();if(tab==='sc')return scPage();if(tab==='ner')return nerPage();if(tab==='zu')return zuPage();if(tab==='ken')return kenPage();if(tab==='kb')return kbPage();if(tab==='pc')return pcPage()}
  catch(e){m.innerHTML=`<div class="card"><h2>表示できなかったよ</h2><p class="note ng">${esc(e&&e.message||e)}</p><button class="b" onclick="bust();render()">もう一度</button></div>`}}
 window.reload=async()=>{$('main').innerHTML='<div class="card">読み込み中…</div>';try{await loadAll()}catch(e){S.loadErr=e.message}render()};
 
@@ -625,7 +626,7 @@ const gSty=(r,st,k)=>{if(!st)return'';const y=k==='g'?barSty(r.g,st.g):tintGR(NC
 // 順位：良い順は1位が緑、悪い順は1位が赤（薄く、順位が下がるほど薄く）
 const rankSty=(v,dir,n)=>{if(!v)return'';const a=.3*Math.max(0,1-(v-1)/Math.max(n,2));return`background:hsla(${dir==='y'?120:0},75%,55%,${a.toFixed(2)})`};
 // ===== 分析 =====
-let an=LS.get('nr_an',{});if(an.v!==2)an={v:2,ax:'matsu',s:'*',g:'',val:'next',so:'t',rev:0,from:'',to:'',only:0};
+let an=LS.get('nr_an',{});if(an.v!==2)an={v:2,ax:'matsu',s:'*',g:'',val:'next',so:'t',rev:0,from:'',to:'',only:0};if(an.ax==='all'){an.ax='matsu';an.val='all'}
 const dVal=()=>{const d=curDate();return d?String(NC.segOf(d,an.ax)):'all'};
 const AXN={matsu:'日末尾',hi:'日',you:'曜日',all:'全'};
 const segVals=t=>t==='all'?[]:t==='matsu'?[...Array(10).keys()].map(i=>[String(i),i+'の日']):t==='hi'?[...Array(31).keys()].map(i=>[String(i+1),(i+1)+'日']):[...'日月火水木金土'].map((c,i)=>[String(i),c+'曜']);
@@ -642,7 +643,7 @@ function anaCalc(sl,from,to,B){const key=[an.ax,from,to,JSON.stringify(B),S.rows
  const set=setObj(),ranks=allRanks(),base=NC.stdBase(S.rows,set,to);const v={};for(const s of sl)v[s]=NC.analysisFor(S.rows,set,ranks,s,an.ax,from,to,B,base);ANC={key,r:S.rows,v};return v}
 const stLab=k=>NC.stName(k);
 // 分析の自動○はボーダーの線
-function bordEff(){const B=Object.assign({},bord());delete B.by;for(const k of['g','rb','gs']){B[k]=Object.assign({},B[k]);delete B[k].idx;delete B[k].tki}const o=npObj();B.allL={tk:lnUse(o.anAllTk),hy:lnUse(o.anAllHy)};B.axL={tk:lnUse(o.anAxTk),hy:lnUse(o.anAxHy)};return B}
+function bordEff(){const B=Object.assign({},bord());delete B.by;for(const k of['g','rb','gs']){B[k]=Object.assign({},B[k]);delete B[k].idx;delete B[k].tki}const o=npObj();B.allL={tk:[],hy:lnUse(o.anAllHy)};B.axL={tk:[],hy:lnUse(o.anAxHy)};return B}
 const anaRe=()=>{if(tab==='ga')gaPage();else anaPage()};
 function anaPage(){const R=S.rows,set=setObj();const B=bordEff();
  const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);if(an.s!=='*'&&!stores.includes(an.s))an.s='*';
@@ -664,8 +665,7 @@ function anaPage(){const R=S.rows,set=setObj();const B=bordEff();
   {k:'rb',th:'RB<br>確率',get:u=>dn(u,'rb'),best:'lo',c:u=>P(u.g,u.rb),vis:'tint'},
   {k:'gs',th:'合算',get:u=>dn(u,'gs'),best:'lo',c:u=>P(u.g,u.bb+u.rb),vis:'tint'},
   {k:'okr',th:'合格率',get:u=>u.okR,best:'hi',c:u=>u.okR==null?'':Math.round(u.okR*100)+'%'},
-  {k:'tt',gl:1,th:'総合<br>トータル<br>指数',get:u=>u.tt,best:'hi',c:u=>`<b>${f(u.tt)}</b>`},
-  ...[['tk','店舗機種指数'],['hy','標準指数']].flatMap(([x,gl])=>[['g','回転'],['rb','RB'],['gs','合算'],['ok','合格'],['t','総合']].map(([m,ml],i)=>({k:x+m,grp:i===0?gl:'',gl:i===0,th:ml,get:u=>u[x][m],best:'hi',idx:m==='t'?null:[x,m],c:u=>m==='t'?`<b>${f(u[x][m])}</b>`:f(u[x][m])}))),
+  ...[['hy','標準指数']].flatMap(([x,gl])=>[['g','回転'],['rb','RB'],['gs','合算'],['ok','合格'],['t','総合']].map(([m,ml],i)=>({k:x+m,grp:i===0?gl:'',gl:i===0,th:ml,get:u=>u[x][m],best:'hi',idx:m==='t'?null:[x,m],c:u=>m==='t'?`<b>${f(u[x][m])}</b>`:f(u[x][m])}))),
   {k:'tg',gl:1,th:'合計<br>回転',get:u=>u.g,best:'hi',c:u=>u.g.toLocaleString(),vis:'bar'},
   {k:'tbb',th:'BB',get:u=>u.bb,best:'hi',c:u=>u.bb},{k:'trb',th:'RB',get:u=>u.rb,best:'hi',c:u=>u.rb}];
  const col=COLS.concat([{k:'v',get:u=>+u.v,best:'lo'}]).find(c=>c.k===an.so&&c.k!=='mk');const NCOL=COLS.length+2;
@@ -711,24 +711,23 @@ function anaPage(){const R=S.rows,set=setObj();const B=bordEff();
  <div class="card"><h2>🔍 検索期間</h2>
  <div class="row"><label>期間 <input type="date" value="${from}" onchange="anPd('from',this.value)" style="width:136px;font-size:16px"></label>〜<input type="date" value="${to}" onchange="anPd('to',this.value)" style="width:136px;font-size:16px"><button class="b sub" onclick="anPd('',0)">全期間</button></div>
  <div class="chips">${[1,2,3,4,6].map(n=>{const p=mPer(n);return`<button class="${from===p[0]&&to===p[1]?'on':''}" onclick="anPm(${n})">${n}ヶ月${n>1?'間':''}</button>`}).join('')}</div>
- <div class="chips">${[1,2,3,4,6].map(n=>{const p=rPer(n);return`<button class="${from===p[0]&&to===p[1]?'on':''}" onclick="anPmr(${n})">直近${n}ヶ月${n>1?'間':''}</button>`}).join('')}</div></div>
  ${borHtml()}
  <div class="card"><h2>👁 表示する範囲</h2>
- <div class="chips">${NC.AXES.map(k=>`<button class="${an.ax===k?'on':''}" onclick="anAx('${k}')">${AXN[k]}</button>`).join('')}</div>
+ <div class="chips">${SEGS3.map(k=>`<button class="${an.ax===k?'on':''}" onclick="anAx('${k}')">${AXN[k]}</button>`).join('')}</div>
  <div class="row">${sel('s',[['*','全店舗']].concat(stores.map(x=>[x,x])),an.s,"an.g='';")}${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),an.g)}</div>
  <div class="row">${sel('val',[['all',{matsu:'日末尾全部',hi:'日全部',you:'曜日全部'}[an.ax]||'全部']].concat(vals),an.val)}</div>
  <div class="row"><button class="b sub" onclick="an.so='std';an.rev=0;anaPage()">標準並びに戻す</button><button class="b sub" onclick="an.s='*';an.g='';an.val='all';anaPage()">条件リセット</button></div>
  ${nRow?`<div class="tw"><table id="avt" style="table-layout:fixed;width:${ACW.reduce((a,b)=>a+b,0)}px"><colgroup>${ACW.map(w=>`<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th class="fix f1 s ${an.so==='v'?'on':''}" rowspan="2" onclick="anSo('v')">指定日</th><th class="fix f2 s ${an.so==='t'?'on':''}" rowspan="2" onclick="anSo('t')">台番</th>${th1.join('')}</tr><tr>${th2.join('')}</tr></thead><tbody id="avb"></tbody></table></div>`:'<p class="note">データがないよ</p>'}
 </div>`;
  if(nRow)avPaint(true);const nw=document.querySelector('#main .tw');if(nw)nw.scrollLeft=sl0;if(anKeep){anKeep=false;window.scrollTo(0,sy0);avPaint(false)}}
-const ACOL=new Intl.Collator('ja',{numeric:true});const ACW=[34,92,30,40,44,52,52,52,48,48,56,40,40,40,40,40,40,40,40,40,40,64,40,40],ARH=28,ABUF=40;let AV=null;
+const ACOL=new Intl.Collator('ja',{numeric:true});const ACW=[34,92,30,40,44,52,52,52,48,48,40,40,40,40,40,64,40,40],ARH=28,ABUF=40;let AV=null;
 function avPaint(force){const tb=$('avb'),tbl=$('avt');if(!AV||!tb||!tbl)return;const n=AV.items.length;
  const top=tbl.getBoundingClientRect().top+(tbl.tHead?tbl.tHead.offsetHeight:0);const step=ABUF/2;
  let first=Math.max(0,Math.floor((-top/ARH-ABUF)/step)*step);if(first>n)first=Math.max(0,n-ABUF);
  if(!force&&first===AV.first)return;AV.first=first;const end=Math.min(n,first+Math.ceil(window.innerHeight/ARH)+2*ABUF+step);
  const sp=h=>h>0?`<tr class="asp"><td colspan="${AV.nc}" style="height:${h}px;padding:0;border:0"></td></tr>`:'';
  let h=sp(first*ARH);for(let i=first;i<end;i++)h+=AV.html(AV.items[i]);tb.innerHTML=h+sp((n-end)*ARH)}
-let avSc=0;window.addEventListener('scroll',()=>{if(!(tab==='ana'||tab==='ga')||!AV||avSc)return;avSc=requestAnimationFrame(()=>{avSc=0;avPaint(false)})},{passive:true});
+let avSc=0;window.addEventListener('scroll',()=>{if(!(tab==='ana'||tab==='ga'||tab==='hon')||!AV||avSc)return;avSc=requestAnimationFrame(()=>{avSc=0;avPaint(false)})},{passive:true});
 // ===== 月分析（期間内の仮狙い順位ごとの実績。列と○判定は台分析と同じ）=====
 let ga=LS.get('nr_ga',{});if(ga.v!==1)ga={v:1,ax:'matsu',ss:[],g:'',val:'all',so:'t',rev:0,only:0};
 let GAC=null,gaBusy=0;
@@ -772,29 +771,26 @@ function gaFin(st){const B=st.B,cal=NC.calDays(st.from,st.to,ga.ax),L=[...st.buc
   u.auto=NC.judge(u,B,'');u.on=!!u.auto}
  st.L=L;st.done=true}
 function gaStep(){const st=GAC;if(!st||st.done)return;const n=Math.min(2,st.days.length-st.i);for(let j=0;j<n;j++)gaDay(st,st.days[st.i++]);if(st.i>=st.days.length)gaFin(st)}
-function gaKick(){if(gaBusy)return;gaBusy=1;const step=()=>{gaBusy=0;if(tab!=='ga'||!GAC||GAC.done)return;gaStep();if(tab==='ga')gaPage();if(GAC&&!GAC.done){gaBusy=1;setTimeout(step,10)}};setTimeout(step,10)}
-function gaPage(){const R=S.rows,set=setObj();const B=bordEff();if(ga.ax!=='all')B.allL=B.axL;delete B.axL;
+function gaKick(){if(gaBusy)return;gaBusy=1;const step=()=>{gaBusy=0;if((tab!=='ga'&&tab!=='hon')||!GAC||GAC.done)return;gaStep();if(tab==='ga')gaPage();else honPage();if(GAC&&!GAC.done){gaBusy=1;setTimeout(step,10)}};setTimeout(step,10)}
+function gaPage(){if(ga.ax==='all'){ga.ax='matsu';ga.val='all'}const R=S.rows,set=setObj();const B=bordEff();B.allL=B.axL;delete B.axL;
  const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);ga.ss=ga.ss.filter(x=>stores.includes(x));
  let first='9',last='0';for(const r of R){if(r.d<first)first=r.d;if(r.d>last)last=r.d}
  const PD=anPer();const from=PD.from||first,to=PD.to||last;
- if(!GAC||GAC.key!==gaKey(from,to,B))gaStart(from,to,B);
- if(!GAC.done)gaKick();
+ if(GAC&&GAC.key!==gaKey(from,to,B))GAC=null;
+ if(GAC&&!GAC.done)gaKick();
  const groups=[...new Set(R.map(r=>NC.groupOf(r.m,set)))].sort((a,b)=>a.localeCompare(b,'ja'));if(ga.g&&!groups.includes(ga.g))ga.g='';
  const vals=segVals(ga.ax);if(ga.val==null||(ga.val!=='all'&&!vals.some(x=>x[0]===String(ga.val))))ga.val='all';
  LS.set('nr_ga',ga);
  const sel=(id,L,v)=>`<select onchange="ga.${id}=this.value;gaPage()">${L.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
  const head=`<div class="card"><div class="row"><button class="b" ${anDirty?'':'disabled'} onclick="anSave()">保存${anDirty?'（未保存あり）':''}</button></div><div id="sv" class="st"></div></div>
- <div class="card"><h2>🔍 検索期間</h2>
- <div class="row"><label>期間 <input type="date" value="${from}" onchange="anPd('from',this.value)" style="width:136px;font-size:16px"></label>〜<input type="date" value="${to}" onchange="anPd('to',this.value)" style="width:136px;font-size:16px"><button class="b sub" onclick="anPd('',0)">全期間</button></div>
- <div class="chips">${[1,2,3,4,6].map(n=>{const p=mPer(n);return`<button class="${from===p[0]&&to===p[1]?'on':''}" onclick="anPm(${n})">${n}ヶ月${n>1?'間':''}</button>`}).join('')}</div>
- <div class="chips">${[1,2,3,4,6].map(n=>{const p=rPer(n);return`<button class="${from===p[0]&&to===p[1]?'on':''}" onclick="anPmr(${n})">直近${n}ヶ月${n>1?'間':''}</button>`}).join('')}</div></div>
- ${borHtml()}
+${borHtml()}
  <div class="card"><h2>👁 表示する範囲</h2>
- <div class="chips">${NC.AXES.map(k=>`<button class="${ga.ax===k?'on':''}" onclick="gaAx('${k}')">${AXN[k]}</button>`).join('')}</div>
+ <div class="chips">${SEGS3.map(k=>`<button class="${ga.ax===k?'on':''}" onclick="gaAx('${k}')">${AXN[k]}</button>`).join('')}</div>
  <div class="chips" style="margin:4px 0"><button class="${ga.ss.length?'':'on'}" onclick="gaAll()">全店舗</button>${stores.map(x=>`<button class="${ga.ss.includes(x)?'on':''}" onclick="gaTog('${esc(x)}')">${esc(stShort(x))}</button>`).join('')}</div>
  <div class="row">${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),ga.g)}</div>
  <div class="row">${sel('val',[['all',{matsu:'日末尾全部',hi:'日全部',you:'曜日全部'}[ga.ax]||'全部']].concat(vals),ga.val)}</div>
  <div class="row"><button class="b sub" onclick="ga.so='t';ga.rev=0;gaPage()">標準並びに戻す</button><button class="b sub" onclick="ga.ss=[];ga.g='';ga.val='all';gaPage()">条件リセット</button></div>`;
+ if(!GAC){$('main').innerHTML=head+`<div class="card"><h2>📊 月分析</h2><p class="note">まだ読み込んでいないよ。本狙いページの「読み込み」ボタンを押すと、月分析と本狙いが集計されるよ。</p></div>`;return}
  if(!GAC.done){$('main').innerHTML=head+`<div class="card"><h2>📊 月分析</h2><p>計算中… ${GAC.i}／${GAC.days.length}日</p><p class="note">期間の各日について、その日の仮狙いを出し直して順位ごとの実績を集めているよ。</p></div>`;return}
  const P=(g,n)=>NC.fmtP(NC.den(g,n));const f=fmtI;
  const dn=(u,k)=>NC.den(u.g,k==='bb'?u.bb:k==='rb'?u.rb:u.bb+u.rb);
@@ -807,8 +803,7 @@ function gaPage(){const R=S.rows,set=setObj();const B=bordEff();if(ga.ax!=='all'
   {k:'rb',th:'RB<br>確率',get:u=>dn(u,'rb'),best:'lo',c:u=>P(u.g,u.rb),vis:'tint'},
   {k:'gs',th:'合算',get:u=>dn(u,'gs'),best:'lo',c:u=>P(u.g,u.bb+u.rb),vis:'tint'},
   {k:'okr',th:'合格率',get:u=>u.okR,best:'hi',c:u=>u.okR==null?'':Math.round(u.okR*100)+'%'},
-  {k:'tt',gl:1,th:'総合<br>トータル<br>指数',get:u=>u.tt,best:'hi',c:u=>`<b>${f(u.tt)}</b>`},
-  ...[['tk','店舗機種指数'],['hy','標準指数']].flatMap(([x,gl])=>[['g','回転'],['rb','RB'],['gs','合算'],['ok','合格'],['t','総合']].map(([m,ml],i)=>({k:x+m,grp:i===0?gl:'',gl:i===0,th:ml,get:u=>u[x][m],best:'hi',idx:m==='t'?null:[x,m],c:u=>m==='t'?`<b>${f(u[x][m])}</b>`:f(u[x][m])}))),
+  ...[['hy','標準指数']].flatMap(([x,gl])=>[['g','回転'],['rb','RB'],['gs','合算'],['ok','合格'],['t','総合']].map(([m,ml],i)=>({k:x+m,grp:i===0?gl:'',gl:i===0,th:ml,get:u=>u[x][m],best:'hi',idx:m==='t'?null:[x,m],c:u=>m==='t'?`<b>${f(u[x][m])}</b>`:f(u[x][m])}))),
   {k:'tg',gl:1,th:'合計<br>回転',get:u=>u.g,best:'hi',c:u=>u.g.toLocaleString(),vis:'bar'},
   {k:'tbb',th:'BB',get:u=>u.bb,best:'hi',c:u=>u.bb},{k:'trb',th:'RB',get:u=>u.rb,best:'hi',c:u=>u.rb}];
  const NCOL=COLS.length+2;
@@ -880,6 +875,68 @@ function nerCfg(){const c=S.an.nerai||(S.an.nerai=JSON.parse(JSON.stringify(NC.D
  const EV0={a:{o:'○',c:''},x:{o:'×',c:'#C0C0C0'}};c.evs=c.evs||{};{const e=c.evs.a;if(e&&e.o==null&&e.t!=null){e.o=(e.t==='◎'||e.t==='○')?e.t:'○';delete e.t}c.evs={a:Object.assign({},EV0.a,c.evs.a||{}),x:Object.assign({},EV0.x,c.evs.x||{})}}
  const MU0={matsu:1.5,hi:1.25,you:1.5,all:1.35};c.mul=c.mul||{};c.mul.a=Object.assign({},MU0,c.mul.a);c.mul.p=Object.assign({matsu:0,hi:0,you:0,all:0},c.mul.p);delete c.mul.s;delete c.ew;return c}
 // 分析タブの期間を使う。終わりは狙う日の前日まで
+// ===== 本狙い（月分析を参照して、順位ごとの○と数値を「1番狙い・2番狙い…」で出す。条件は月分析と共通、読み込みボタンで両方を集計）=====
+let hon=LS.get('nr_hon',{v:1,so:'t',rev:0});if(hon.v!==1)hon={v:1,so:'t',rev:0};
+window.honAx=k=>{ga.ax=k;ga.val='all';LS.set('nr_ga',ga);honPage()};
+window.honTog=x=>{const i=ga.ss.indexOf(x);if(i>=0)ga.ss.splice(i,1);else ga.ss.push(x);LS.set('nr_ga',ga);honPage()};
+window.honAll=()=>{ga.ss=[];LS.set('nr_ga',ga);honPage()};
+window.honReset=()=>{ga.ss=[];ga.g='';ga.val='all';hon.so='t';hon.rev=0;LS.set('nr_ga',ga);LS.set('nr_hon',hon);honPage()};
+window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;const R=S.rows;let first='9',last='0';for(const r of R){if(r.d<first)first=r.d;if(r.d>last)last=r.d}const PD=anPer();gaStart(PD.from||first,PD.to||last,B);gaKick();honPage()};
+window.honSo=k=>{if(hon.so===k)hon.rev=!hon.rev;else{hon.so=k;hon.rev=false}LS.set('nr_hon',hon);honPage()};
+function honPage(){if(ga.ax==='all'){ga.ax='matsu';ga.val='all'}const R=S.rows,set=setObj();const B=bordEff();B.allL=B.axL;delete B.axL;
+ const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);ga.ss=ga.ss.filter(x=>stores.includes(x));
+ let first='9',last='0';for(const r of R){if(r.d<first)first=r.d;if(r.d>last)last=r.d}
+ const PD=anPer();const from=PD.from||first,to=PD.to||last;
+ const st=!GAC||GAC.key!==gaKey(from,to,B)?'none':GAC.done?'done':'busy';
+ if(st==='busy')gaKick();
+ const groups=[...new Set(R.map(r=>NC.groupOf(r.m,set)))].sort((a,b)=>a.localeCompare(b,'ja'));if(ga.g&&!groups.includes(ga.g))ga.g='';
+ const vals=segVals(ga.ax);if(ga.val==null||(ga.val!=='all'&&!vals.some(x=>x[0]===String(ga.val))))ga.val='all';
+ LS.set('nr_ga',ga);LS.set('nr_hon',hon);
+ const sel=(id,L,v)=>`<select onchange="ga.${id}=this.value;LS.set('nr_ga',ga);honPage()">${L.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+ const head=`<div class="card"><h2>🎯 本狙い</h2>
+ <div class="chips">${SEGS3.map(k=>`<button class="${ga.ax===k?'on':''}" onclick="honAx('${k}')">${AXN[k]}</button>`).join('')}</div>
+ <div class="chips" style="margin:4px 0"><button class="${ga.ss.length?'':'on'}" onclick="honAll()">全店舗</button>${stores.map(x=>`<button class="${ga.ss.includes(x)?'on':''}" onclick="honTog('${esc(x)}')">${esc(stShort(x))}</button>`).join('')}</div>
+ <div class="row">${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),ga.g)}</div>
+ <div class="row">${sel('val',[['all',{matsu:'日末尾全部',hi:'日全部',you:'曜日全部'}[ga.ax]||'全部']].concat(vals),ga.val)}</div>
+ <div class="row"><button class="b sub" onclick="honReset()">条件リセット</button><button class="b" onclick="honLoad()">読み込み</button></div>
+ <p class="note">条件は月分析と共通。読み込みを押すと月分析と本狙いが集計されるよ（期間は台分析の検索期間）。</p></div>`;
+ if(st==='none'){$('main').innerHTML=head+`<div class="card"><p class="note">まだ読み込んでいないよ。「読み込み」を押すと集計を始めるよ。</p></div>`;return}
+ if(st==='busy'){$('main').innerHTML=head+`<div class="card"><p>計算中… ${GAC.i}／${GAC.days.length}日</p><p class="note">期間の各日について、その日の仮狙いを出し直して順位ごとの実績を集めているよ。</p></div>`;return}
+ const P=(g,n)=>NC.fmtP(NC.den(g,n));const f=fmtI;
+ const dn=(u,k)=>NC.den(u.g,k==='bb'?u.bb:k==='rb'?u.rb:u.bb+u.rb);
+ const COLS=[
+  {k:'mk',th:'○',get:u=>u.on?1:0,best:'hi'},
+  {k:'cnt',gl:1,th:'件数',get:u=>u.cnt,best:'hi',c:u=>u.cnt},
+  {k:'ratio',th:'検索<br>割合',get:u=>u.ratio,best:'hi',c:u=>(u.ratio*100).toFixed(0)+'%'},
+  {k:'avg',gl:1,th:'平均<br>回転',get:u=>u.avg,best:'hi',c:u=>Math.round(u.avg).toLocaleString(),vis:'bar'},
+  {k:'bb',th:'BB<br>確率',get:u=>dn(u,'bb'),best:'lo',c:u=>P(u.g,u.bb),vis:'tint'},
+  {k:'rb',th:'RB<br>確率',get:u=>dn(u,'rb'),best:'lo',c:u=>P(u.g,u.rb),vis:'tint'},
+  {k:'gs',th:'合算',get:u=>dn(u,'gs'),best:'lo',c:u=>P(u.g,u.bb+u.rb),vis:'tint'},
+  {k:'okr',th:'合格率',get:u=>u.okR,best:'hi',c:u=>u.okR==null?'':Math.round(u.okR*100)+'%'},
+  ...[['hy','標準指数']].flatMap(([x,gl])=>[['g','回転'],['rb','RB'],['gs','合算'],['ok','合格'],['t','総合']].map(([m,ml],i)=>({k:x+m,grp:i===0?gl:'',gl:i===0,th:ml,get:u=>u[x][m],best:'hi',idx:m==='t'?null:[x,m],c:u=>m==='t'?`<b>${f(u[x][m])}</b>`:f(u[x][m])}))),
+  {k:'tg',gl:1,th:'合計<br>回転',get:u=>u.g,best:'hi',c:u=>u.g.toLocaleString(),vis:'bar'},
+  {k:'tbb',th:'BB',get:u=>u.bb,best:'hi',c:u=>u.bb},{k:'trb',th:'RB',get:u=>u.rb,best:'hi',c:u=>u.rb}];
+ const col=COLS.concat([{k:'v',get:u=>+u.v,best:'lo'}]).find(c=>c.k===hon.so&&c.k!=='mk');const NCOL=COLS.length+2;
+ const BI={g:B.g.idx,rb:B.rb.idx,gs:B.gs.idx};
+ const cmpF=(a,b)=>{if(!col)return 0;let va=col.get(a),vb=col.get(b);const na=va==null,nb=vb==null;if(na||nb)return na&&nb?0:na?1:-1;if(va===vb)return 0;const d=col.best==='lo'?(va<vb?-1:1):(va>vb?-1:1);return hon.rev?-d:d};
+ const cell=(u,c)=>{const v=c.get(u);let st='';if(c.vis==='bar'&&v!=null)st=` style="--p:${Math.min(100,Math.max(0,v/(c.k==='avg'?8000:50000)*100))}"`;else if(c.vis==='tint'&&v!=null&&BI[c.k])st=` style="background:${v<=BI[c.k]?'rgba(31,95,214,.13)':'rgba(214,48,49,.10)'}"`;
+  return`<td class="${c.gl?'gl':''}${c.vis==='bar'?' vb':''}"${st}>${c.c?c.c(u):(v==null?'':v)}</td>`};
+ const row=u=>{const on=u.on;let h=`<tr${on?' class="okr"':''}><td class="fix l">${esc(u.v)}</td><td class="fix l"><b>${esc(u.k)}番狙い</b></td>`;for(const c of COLS){if(c.k==='mk'){h+=`<td style="text-align:center">${on?'<span class="mk a">○</span>':''}</td>`;continue}h+=cell(u,c)}return h+'</tr>'};
+ const A=GAC.units.filter(u=>ga.val==='all'||String(u.v)===String(ga.val));
+ const nat=(a,b)=>(+a.v-+b.v)||(+a.k-+b.k);
+ if(col)A.sort((a,b)=>cmpF(a,b)||nat(a,b));else A.sort(nat);
+ const mx=A.reduce((m,u)=>Math.max(m,+u.k||0),0);
+ const bk={s:'',g:'',short:'全店舗｜狙い順',full:'月分析を参照した順位ごとの○と数値',cnt:`${A.length}行・最大${mx}位`};
+ const th1=[],th2=[];
+ for(let i=0;i<COLS.length;i++){const c=COLS[i];const cls=`s ${c.gl?'gl ':''}${hon.so===c.k?'on':''}`;
+  if(c.grp)th1.push(`<th colspan="5" class="gl">${c.grp}</th>`);
+  if(c.k==='mk'){th1.push(`<th rowspan="2" class="s">○</th>`);continue}
+  if(c.grp!==undefined&&/^hy/.test(c.k))th2.push(`<th class="${cls}" onclick="honSo('${c.k}')">${c.th}</th>`);else th1.push(`<th rowspan="2" class="${cls}" onclick="honSo('${c.k}')">${c.th}</th>`)}
+ const oldScroll=document.querySelector('#main .tw');const sl0=oldScroll?oldScroll.scrollLeft:0;const sy0=window.scrollY;
+ const items=[{bk,u:null}];for(const u of A)items.push({bk,u});
+ AV={items,nc:NCOL,first:-1,html:it=>it.u?row(it.u):band(NCOL,bk.short,bk.full,bk.cnt)};
+ $('main').innerHTML=head+`<div class="tw" style="max-height:none;overflow:visible"><table class="avt" style="table-layout:fixed;width:${ACW.reduce((a,b)=>a+b,0)}px"><colgroup>${ACW.map(w=>`<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th rowspan="2" class="fixh l">指定日</th><th rowspan="2" class="fixh l">狙い</th>${th1.join('')}</tr><tr>${th2.join('')}</tr></thead><tbody id="avb"></tbody></table></div>`;
+ avRender(true);const nw=document.querySelector('#main .tw');if(nw)nw.scrollLeft=sl0;window.scrollTo(0,sy0)}
 function nerFor(store,date,members,tRanks){const k=store+'|'+date;if(NRC[k])return NRC[k];const set=setObj();
  let first='9';for(const r of S.rows)if(r.s===store&&r.d<first)first=r.d;
  const PD=anPer();let from=PD.from||first;let to=PD.to||'9999-12-31';const pv=NC.addDay(date,-1);if(to>pv)to=pv;
@@ -892,36 +949,37 @@ function nerFor(store,date,members,tRanks){const k=store+'|'+date;if(NRC[k])retu
 // 狙いの評価：台分析で○の区分だけ印を付ける（各種数値設定の「台分析で○」の印と色）。
 // 狙わない機種（狙い・図面・当日の印から外す）
 const nxL=()=>Array.isArray(npObj().nx)?npObj().nx:[];const nxHas=g=>nxL().includes(g);
-// 狙い組み合わせ評価：表示順 全・日末尾・日・曜日。キーは '1'/'0' の4桁（1=○）。ce=狙わないキーの配列。初期は全部狙う、0000のみ狙わない固定
-const CE_ORD=['all','matsu','hi','you'];
+// 狙い組み合わせ評価：表示順 日末尾・日・曜日。キーは '1'/'0' の3桁（1=○）。ce=狙わないキーの配列。初期は全部狙う、000のみ狙わない固定
+const CE_ORD=['matsu','hi','you'];
 const ceKey=ev=>{let s='';for(const sg of CE_ORD)s+=ev&&ev[sg]==='a'?'1':'0';return s};
-const ceL=()=>{const o=npObj();if(!Array.isArray(o.ce)){o.ce=['0000'];}else if(!o.ce.includes('0000'))o.ce.push('0000');return o.ce};
+const ceL=()=>{const o=npObj();if(!Array.isArray(o.ce)){o.ce=['000']}else{o.ce=[...new Set(o.ce.map(k=>String(k).length===4?String(k).slice(1):String(k)))];if(!o.ce.includes('000'))o.ce.push('000')}return o.ce};
 const ceHas=ev=>ceL().includes(ceKey(ev));
 const ceRows=()=>{const bad=new Set(ceL());const cells=k=>CE_ORD.map((_,i)=>`<td style="text-align:center;font-size:18px">${k[i]==='1'?'○':'×'}</td>`).join('');
- let h='';for(let i=0;i<16;i++){const k=i.toString(2).padStart(4,'0');const fix=k==='0000',off=bad.has(k);
+ let h='';for(let i=0;i<8;i++){const k=i.toString(2).padStart(3,'0');const fix=k==='000',off=bad.has(k);
   const btn=fix?`<span style="opacity:.5">狙わない</span>`:`<button class="b sub" onclick="ceToggle('${k}')">${off?'狙わない':'狙う'}</button>`;
   h+=`<tr>${cells(k)}<td style="text-align:center">${btn}</td></tr>`}return h};
-window.ceToggle=k=>{if(k==='0000')return;const o=npObj();const L=ceL();const i=L.indexOf(k);if(i>=0)L.splice(i,1);else L.push(k);o.ce=L;anDirty=true;NRC={};NRG={nrc:null,m:{}};autoSave();npPage()};
+window.ceToggle=k=>{if(k==='000')return;const o=npObj();const L=ceL();const i=L.indexOf(k);if(i>=0)L.splice(i,1);else L.push(k);o.ce=L;anDirty=true;NRC={};NRG={nrc:null,m:{}};autoSave();npPage()};
 function nrEval(L,store,date,from,to){const cfg=nerCfg();const MU=cfg.mul;
- // 総合点数＝台分析×4区分（全・日末尾・日・曜日）の総合トータル指数の合計÷4。○の区分だけ倍率。件数不足・指数なしは0（リストには残す）
+ // 総合点数＝台分析×3区分（日末尾・日・曜日）の標準・総合指数の合計÷3。○の区分だけ倍率。件数不足・指数なしは0（リストには残す）
  // 前回日末尾／前回同日／前回曜日の状態順は、構造上無い軸を空白にして、指数がある軸だけ平均する
  // ↑は指数点数（x.ix）。○の点数（x.opt）＝○が付いた区分の「○の点数」の合計（前回系はその系の軸だけ）。総合点数（x.score）＝○の点数＋指数点数。狙い順はこの総合点数の順
  const RA=bordEff().ratio;const okN=(rt,v)=>rt===''||rt==null||!isFinite(+rt)||(v||0)*100+1e-9>=+rt;
  // 前回系キー先頭 → 構造上指数が出る軸（全＋その系）。他軸は全台空白なので点数にも full にも入れない
- const PREV_AX={matsu:['all','matsu'],dou:['all','hi'],you:['all','you']};
+ const PREV_AX={matsu:['matsu'],dou:['hi'],you:['you']};
  const one=x=>{const ev={};let sc=0,ttS=0,ttN=0,miss=0,anyO=false;
   const win=(x.kind==='s'&&x.k)?String(x.k).split('~')[0].split('_')[0]:'';
-  const exp=PREV_AX[win]||null;const axes=exp||NC.SEGS;
-  for(const sg of NC.SEGS){const ao=!!(x.seg[sg]&&x.seg[sg].o);ev[sg]=ao?'a':'x';if(ao)anyO=true}
+  const exp=PREV_AX[win]||null;const axes=exp||SEGS3;
+  for(const sg of SEGS3){const ao=!!(x.seg[sg]&&x.seg[sg].o);ev[sg]=ao?'a':'x';if(ao)anyO=true}
   for(const sg of axes){const ao=!!(x.seg[sg]&&x.seg[sg].o);const u=x.seg[sg]&&x.seg[sg].u;
    if(u&&u.tt!=null&&okN(RA,u.ratio)){sc+=u.tt*(ao?(+MU.a[sg]||1):1);ttS+=u.tt;ttN++}else miss++}
   let op=0;for(const sg of axes)if(x.seg[sg]&&x.seg[sg].o)op+=(+(MU.p||{})[sg]||0);
-  x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=exp?(ttN?sc/ttN:0):sc/4;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;
+  x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=exp?(ttN?sc/ttN:0):sc/3;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;
   const pvX=cfg.prevX!==false&&x.prev;x.mark=!pvX&&anyO?'○':''};
  const ban=x=>nxHas(x.g)||ceHas(x.ev);
  for(const x of L){one(x);if(ban(x))x.mark=''}L.dropT=new Set();const T=(L.targets||[]).map(x=>{one(x);return ban(x)?Object.assign({},x,{nx:1,mark:''}):x});for(const x of T){if(x.parts){for(const p of x.parts){one(p);if(ban(p)){p.nx=1;p.mark=''}}x.mlist=x.parts.map(p=>({l:p.kind==='t'?'台番':p.label,sc:p.score,k:p.kind})).sort((p,q)=>q.sc-p.sc)}}L.targets=T;
  L.sort((a,b)=>b.score-a.score||(b.tti??-1)-(a.tti??-1)||String(a.t).localeCompare(String(b.t),'ja',{numeric:true}));L.forEach((x,i)=>x.rank=i+1)}
 let nr=LS.get('nr_nr',{});if(!nr.m)nr.m=['gs'];if(!nr.r)nr.r=['w'];nr.ss=[];// 店舗は毎回全店舗から（保存しない）
+const SEGS3=['matsu','hi','you'];
 const SEGN={all:'全',matsu:'日末尾',hi:'日',you:'曜日'};
 const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&NC.normDate(v)===v;
 // 狙いの日付（当日・分析もこの日付に合わせる）。未設定なら全店舗の最終日の翌日
@@ -1015,18 +1073,18 @@ function nerPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=
   if(u){c[0]=u.cnt;c[1]=Math.round(u.avg).toLocaleString();c[2]=P(u.g,u.rb);c[3]=P(u.g,u.bb+u.rb);c[4]=u.okR!=null?Math.round(u.okR*100)+'%':'-';c[5]=q.mv!=null?f(q.mv):'-'}else{c[0]=0;c[1]=c[2]=c[3]=c[4]=c[5]='-'}
   return c.map((v,i)=>`<td class="${i===0?'gl':''}${i===5?' gr':''}">${v}</td>`).join('')};
  window._ml=[];
- const EVS=['all','matsu','hi','you'];
+ const EVS=['matsu','hi','you'];
  const evTd=v=>{const k=(v==='a')?'a':'x';const e=cfg.evs[k]||{};return`<td class="ox3" style="text-align:center${e.c?';background:'+e.c:''}">${esc(e.o||(k==='a'?'○':'×'))}</td>`};
  const body=shown.map(x=>{
   const seat=x.seat==null?'<td class="seat un">未定</td>':`<td class="seat">${esc(x.seat)}</td>`;
   let lab=x.kind==='t'?'台番':esc(x.label),mi=-1;if(x.mlist&&x.mlist.length>1){mi=_ml.push(x.mlist)-1;lab=esc(x.mlist[0].l)+`<b style="color:#111"> +${x.mlist.length-1}</b>`}const bg=stBg(x.s);
-  return`<tr><td class="fix fs l"${bg?` style="background:${bg}"`:''} title="${esc(x.m)}"><b>${esc(stShort(x.s))}</b><span class="mn">${esc(mShort(x.g))}</span></td>${seat}<td class="l tn ${x.kind==='s'?'sl':''}" style="white-space:nowrap;${x.kind==='s'?'color:#1f5fd6;font-weight:600;':''}${mi>=0?'cursor:pointer':''}"${mi>=0?` onclick="nrML(event,${mi})"`:''}>${lab}</td><td>${neraiKbn(x,date)}</td><td class="mkc" style="text-align:center${mjBg(x)?';background:'+mjBg(x):''}">${mkBox(dMk(x))}</td>${EVS.map(sg=>evTd(x.ev&&x.ev[sg])).join('')}<td class="ox3" style="text-align:center">${x.prev?'<span class="mk a">○</span>':''}</td><td>${x.opt!=null?(+x.opt.toFixed(1)).toString():''}</td><td>${x.ix!=null?x.ix.toFixed(1):''}</td><td class="sc">${x.score.toFixed(1)}</td><td><b>${inR(x)?x.rank:''}</b></td>${NC.SEGS.map(sg=>cells(x,sg)).join('')}${hist(x)}</tr>`}).join('');
+  return`<tr><td class="fix fs l"${bg?` style="background:${bg}"`:''} title="${esc(x.m)}"><b>${esc(stShort(x.s))}</b><span class="mn">${esc(mShort(x.g))}</span></td>${seat}<td class="l tn ${x.kind==='s'?'sl':''}" style="white-space:nowrap;${x.kind==='s'?'color:#1f5fd6;font-weight:600;':''}${mi>=0?'cursor:pointer':''}"${mi>=0?` onclick="nrML(event,${mi})"`:''}>${lab}</td><td>${neraiKbn(x,date)}</td><td class="mkc" style="text-align:center${mjBg(x)?';background:'+mjBg(x):''}">${mkBox(dMk(x))}</td>${EVS.map(sg=>evTd(x.ev&&x.ev[sg])).join('')}<td class="ox3" style="text-align:center">${x.prev?'<span class="mk a">○</span>':''}</td><td>${x.opt!=null?(+x.opt.toFixed(1)).toString():''}</td><td>${x.ix!=null?x.ix.toFixed(1):''}</td><td class="sc">${x.score.toFixed(1)}</td><td><b>${inR(x)?x.rank:''}</b></td>${SEGS3.map(sg=>cells(x,sg)).join('')}${hist(x)}</tr>`}).join('');
  const TH=(k,t,cls='',ex='')=>`<th class="s ${nr.so===k?'on':''} ${cls}" ${ex} onclick="nrSo('${k}')">${t}</th>`;
  const gh=sg=>`<th colspan="6" class="gl gr">${SEGN[sg]}${oneDate&&date?'<br>'+segv(sg,date):''}</th>`;
  const head='<tr>'+TH('sm','店舗<br>機種','fix fs','rowspan="2"')+TH('seat','着席<br>台番','','rowspan="2"')+TH('label','狙い','','rowspan="2"')+TH('kbn','狙い<br>区分','','rowspan="2"')
   +`<th class="s ${nr.only?'on':''}" rowspan="2" onclick="nrOnly()">狙い<br>印${nr.only?'<br>のみ':''}</th>`
-  +EVS.map(sg=>TH('e_'+sg,SEGN[sg]+'<br>評価','ox3','rowspan="2"')).join('')+TH('prev','前日<br>評価','ox3','rowspan="2"')+TH('opt','○の<br>点数','','rowspan="2"')+TH('ix','指数<br>点数','','rowspan="2"')+TH('score','総合<br>点数','','rowspan="2"')+TH('rank','狙い<br>順','','rowspan="2"')+NC.SEGS.map(gh).join('')+(hasH?`<th colspan="15" class="gl hl gr">${date?(+date.slice(5,7))+'/'+(+date.slice(8))+' ':''}当日履歴</th>`:'')+'</tr><tr>'
-  +NC.SEGS.map(sg=>['件数','回転','RB<br>確率','合算','合格率','指数'].map((t,i)=>TH('c_'+sg+'_'+i,t,(i===0?'gl':'')+(i===5?' gr':''))).join('')).join('')+(hasH?['回転','BB','RB','BB<br>確率','RB<br>確率','合算','回転<br>指数','RB<br>指数','合算<br>指数','総合<br>指数','○','狙い<br>印','全店舗','店舗内','店舗機種'].map((t,i)=>{const ik={6:'h_ig',7:'h_irb',8:'h_igs',9:'h_it'}[i];if(i===10)return `<th class="s ${nr.hok?'on':''}" onclick="nr.hok=nr.hok?0:1;nerPage()">○${nr.hok?'<br>のみ':''}</th>`;if(ik)return `<th class="s ${nr.so===ik||ixFon(nr,ik)?'on':''}" onclick="ixMenu(event,'nr','${ik}')">${t}</th>`;return `<th class="${i===0?'gl hl':''}${i===14?' gr':''}">${t}</th>`}).join(''):'')+'</tr>';
+  +EVS.map(sg=>TH('e_'+sg,SEGN[sg]+'<br>評価','ox3','rowspan="2"')).join('')+TH('prev','前日<br>評価','ox3','rowspan="2"')+TH('opt','○の<br>点数','','rowspan="2"')+TH('ix','指数<br>点数','','rowspan="2"')+TH('score','総合<br>点数','','rowspan="2"')+TH('rank','狙い<br>順','','rowspan="2"') +SEGS3.map(gh).join('')+(hasH?`<th colspan="15" class="gl hl gr">${date?(+date.slice(5,7))+'/'+(+date.slice(8))+' ':''}当日履歴</th>`:'')+'</tr><tr>'
+  +SEGS3.map(sg=>['件数','回転','RB<br>確率','合算','合格率','指数'].map((t,i)=>TH('c_'+sg+'_'+i,t,(i===0?'gl':'')+(i===5?' gr':''))).join('')).join('')+(hasH?['回転','BB','RB','BB<br>確率','RB<br>確率','合算','回転<br>指数','RB<br>指数','合算<br>指数','総合<br>指数','○','狙い<br>印','全店舗','店舗内','店舗機種'].map((t,i)=>{const ik={6:'h_ig',7:'h_irb',8:'h_igs',9:'h_it'}[i];if(i===10)return `<th class="s ${nr.hok?'on':''}" onclick="nr.hok=nr.hok?0:1;nerPage()">○${nr.hok?'<br>のみ':''}</th>`;if(ik)return `<th class="s ${nr.so===ik||ixFon(nr,ik)?'on':''}" onclick="ixMenu(event,'nr','${ik}')">${t}</th>`;return `<th class="${i===0?'gl hl':''}${i===14?' gr':''}">${t}</th>`}).join(''):'')+'</tr>';
  const mx=NC.addDay(last,NPV().nrMax);
  const num=(path,v,w)=>`<input inputmode="decimal" type="text" step="any" value="${esc(v)}" style="width:${w||60}px" onchange="nrSet('${path}',this.value)">`;
  
@@ -1454,7 +1512,7 @@ const npTbl=(a,nm,X=[])=>{const A=Array.isArray(npObj()[a])?npObj()[a]:[];return
  const pi=k=>`<input inputmode="decimal" type="text" value="${esc(p[k]??'')}" style="width:52px;font-size:16px" onchange="npL('${a}',${i},'${k}',this.value)">`;
  return`<tr><td><input type="checkbox" ${on?'checked':''} onchange="npL('${a}',${i},'on',this.checked)" style="width:20px;height:20px"></td><td>${nm}${i+1}</td><td>${pi('g')}</td><td>${pi('rb')}</td><td>${pi('gs')}</td>${X.map(k=>`<td>${pi(k)}</td>`).join('')}</tr>`}).join('')};
 const npT5=(a,X=['ok','t'])=>{const A=Array.isArray(npObj()[a])?npObj()[a]:[];return`<div class="tw"><table><tr><th></th><th></th><th>回転</th><th>RB</th><th>合算</th>${X.map(k=>`<th>${{ok:'合格',t:'総合'}[k]}</th>`).join('')}</tr>${[0,1,2,3,4].map(i=>{const p=A[i]||{};const on=lnOn(A[i]||(i===0?{}:null),i);const pi=k=>`<input inputmode="decimal" type="text" value="${esc(p[k]??'')}" style="width:52px;font-size:16px;text-align:right" onchange="npL('${a}',${i},'${k}',this.value)">`;return`<tr><td><input type="checkbox" ${on?'checked':''} onchange="npL('${a}',${i},'on',this.checked)" style="width:20px;height:20px"></td><td>${i+1}段</td><td>${pi('g')}</td><td>${pi('rb')}</td><td>${pi('gs')}</td>${X.map(k=>`<td>${pi(k)}</td>`).join('')}</tr>`}).join('')}</table></div>`};
-const np4=p=>[['All','全台ボーダー'],['Ax','日末尾・日・曜日ボーダー']].map(([a,t])=>[['Hy','標準指数'],['Tk','店舗機種指数']].map(([b,u])=>`<div class="row"><label>${t}　${u}</label></div>${npT5(p+a+b)}`).join('')).join('');
+const np4=p=>[['All','全台ボーダー'],['Ax','日末尾・日・曜日ボーダー']].map(([a,t])=>`<div class="row"><label>${t}　標準指数</label></div>${npT5(p+a+'Hy')}`).join('');
 const npT=(a1,a2,X=['t'])=>`<div class="tw"><table><tr><th></th><th></th><th>回転</th><th>RB</th><th>合算</th>${X.map(k=>`<th>${{p:'確率',ok:'合格',t:'総合'}[k]}</th>`).join('')}</tr>${npTbl(a1,'店舗機種',X)}${npTbl(a2,'標準',X)}</table></div>`;
 // 狙い印を評価印と同じ大きさの枠で
 const mkBox=t=>t?esc(t):'';
@@ -1486,15 +1544,14 @@ function npPage(){npApply();const v=NPV(),o=npObj(),cfg=nerCfg();
 <div class="card"><h2>標準指数ボーダー</h2>${npT5('pass',['t'])}${row('青色ライン','blue')}</div>
 <div class="card"><h2>台分析</h2>${np4('an')}${row('確率指数のRB配分（合算は残り）','wRb')}${row('総合指数の回転配分','wRot')}${row('総合指数の確率配分','wPr')}${row('総合指数の合格配分','wOk')}${row('総合トータルの店舗機種配分（標準は残り）','wTk')}${row('当日総合の回転配分','wTouRot')}${row('当日総合の確率配分','wTouPr')}${row('状態順 何位まで','stMax')}</div>
 <div class="card"><h2>狙い</h2>
-<div class="card"><h2>🤖 自動</h2><div class="row"><label><input type="checkbox" ${npObj().auto?'checked':''} onchange="npAuto(this.checked)" style="width:20px;height:20px"> 自動</label><label>分析期間 ${ni('autoN',50)} 日</label></div></div>
 <div class="card"><h2>🏆 狙いリストの表示</h2>
 <div class="row"><label>全 何位まで ${ni('nr0',50)}</label><label>何%まで ${ni('nrp0',50)}</label></div>
 <div class="row"><label>店舗 何位まで ${ni('nr1',50)}</label><label>何%まで ${ni('nrp1',50)}</label></div>
 <div class="row"><label>店舗機種 何位まで ${ni('nr2',50)}</label><label>何%まで ${ni('nrp2',50)}</label></div>
 </div>
 <div class="card"><h2>🔖 目印</h2><div class="tw"><table><tr><th>店舗機種<br>順位</th><th>目印</th><th>色</th><th></th></tr>${rmL().map((m,i)=>`<tr><td>${i+1}位</td><td><input type="text" value="${esc(m.t||'')}" style="width:52px;font-size:16px" onchange="rmSet(${i},'t',this.value)"></td><td style="white-space:nowrap">${swH(m.c,'((c)=>rmSet('+i+',\'c\',c))')}</td><td><button class="b sub" onclick="rmDel(${i})">削除</button></td></tr>`).join('')}</table></div><div class="row"><button class="b sub" onclick="rmAdd()">追加</button></div></div>
-<div class="card"><h2>🎯 狙い組み合わせ評価</h2><div class="tw"><table><tr><th>全</th><th>日末尾</th><th>日</th><th>曜日</th><th>狙い</th></tr>${ceRows()}</table></div></div>
-<div class="card"><h2>🎖 ○の倍率</h2><div class="tw"><table><tr><th></th>${['all','matsu','hi','you'].map(sg=>`<th>${SEGN[sg]}</th>`).join('')}</tr><tr><td class="l">台分析</td>${['all','matsu','hi','you'].map(sg=>`<td>${num('mul.a.'+sg,cfg.mul.a[sg])}</td>`).join('')}</tr><tr><td class="l">○の点数</td>${['all','matsu','hi','you'].map(sg=>`<td>${num('mul.p.'+sg,cfg.mul.p[sg])}</td>`).join('')}</tr></table></div></div>
+<div class="card"><h2>🎯 狙い組み合わせ評価</h2><div class="tw"><table><tr><th>日末尾</th><th>日</th><th>曜日</th><th>狙い</th></tr>${ceRows()}</table></div></div>
+<div class="card"><h2>🎖 ○の倍率</h2><div class="tw"><table><tr><th></th>${SEGS3.map(sg=>`<th>${SEGN[sg]}</th>`).join('')}</tr><tr><td class="l">台分析</td>${SEGS3.map(sg=>`<td>${num('mul.a.'+sg,cfg.mul.a[sg])}</td>`).join('')}</tr><tr><td class="l">○の点数</td>${SEGS3.map(sg=>`<td>${num('mul.p.'+sg,cfg.mul.p[sg])}</td>`).join('')}</tr></table></div></div>
 <div class="card"><h2>🎨 評価の印</h2><div class="tw"><table><tr><th></th><th>印</th><th>色</th></tr><tr><td class="l">台分析で○</td><td><input type="text" value="${esc(cfg.evs.a.o||'')}" style="width:44px;font-size:16px" onchange="nrEvs('a','o',this.value)"></td><td style="white-space:nowrap">${swH(cfg.evs.a.c,"((c)=>nrEvs('a','c',c))")}</td></tr><tr><td class="l">台分析で×</td><td><input type="text" value="${esc(cfg.evs.x.o||'')}" style="width:44px;font-size:16px" onchange="nrEvs('x','o',this.value)"></td><td style="white-space:nowrap">${swH(cfg.evs.x.c,"((c)=>nrEvs('x','c',c))")}</td></tr></table></div></div>
 ${(()=>{const set=setObj();const gs=[...new Set(S.rows.map(r=>NC.groupOf(r.m,set)))].sort(gOrd());return`<div class="card"><h2>🚫 狙わない機種</h2>${nxL().map((g,i)=>`<div class="row"><select onchange="nxSet(${i},this.value)"><option value=""></option>${gs.map(x=>`<option value="${esc(x)}" ${x===g?'selected':''}>${esc(mShort(x))}</option>`).join('')}</select><button class="b sub" onclick="nxDel(${i})">削除</button></div>`).join('')}<div class="row"><button class="b sub" onclick="nxAdd()">追加</button></div></div>`})()}
 <div class="card"><h2>🧩 その他考慮</h2>

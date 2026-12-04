@@ -228,7 +228,7 @@ function finalize(G,B,base,HS){
    for(const m in val){sp[m]=topFn(pool.map(val[m]));const bv=new Map();for(const u of pool){let a=bv.get(u.v);if(!a)bv.set(u.v,a=[]);a.push(val[m](u))}dp[m]=new Map([...bv].map(([v,a])=>[v,topFn(a)]))}
    for(const u of L){const a=[dev(u.avg,sg),noRb?null:dev(u.rbR,s1.rb),noGs?null:dev(u.gsR,s1.gs)];const ok1=dev(u.okR,sok);const i1=idx(...a,ok1);u.tk={g:a[0],rb:a[1],gs:a[2],ok:ok1,p:i1.p,t:i1.t};
     const b=[dev(u.avg,sb),noRb?null:dev(u.rbR,pb.rb),noGs?null:dev(u.gsR,pb.gs)];const ok2=HS&&HS.n&&(!has(B.ratio)||u.ratio*100+1e-9>=+B.ratio)?dev(u.okR,HS):null;const i2=idx(...b,ok2);u.hy={g:b[0],rb:b[1],gs:b[2],ok:ok2,p:i2.p,t:i2.t};
-    u.tt=u.tk.t!=null&&u.hy.t!=null?Math.round(u.tk.t*P.wTk+u.hy.t*(1-P.wTk)):null;
+    u.tt=u.hy.t;
     if(inP.has(u)){u.sp={};u.dp={};for(const m in val){u.sp[m]=sp[m](val[m](u));u.dp[m]=dp[m].get(u.v)(val[m](u))}}else{u.sp=null;u.dp=null}
     u.auto=judge(u,B,o.g)}}}
  return G}
@@ -265,7 +265,7 @@ function winPicks(W,store,d){const S=W.get(store);if(!S)return null;const prev=S
  return{zen:prev.slice(0,1),d2:prev.slice(0,2),d3:prev.slice(0,3),d6:prev.slice(0,6),matsu:[prev.find(x=>+x.slice(8)%10===day%10)].filter(Boolean),dou:[prev.find(x=>+x.slice(8)===day)].filter(Boolean),you:[prev.find(x=>dowF(x)===wd)].filter(Boolean)}}
 function winSum(W,store,picks,grp,t,w){const S=W.get(store);const m=S&&S.idx.get(grp+'|'+t);if(!m||!picks)return null;const x={g:0,bb:0,rb:0};let h=false;for(const d of picks[w]||[]){const q=m.get(d);if(q){h=true;x.g+=q.g;x.bb+=q.bb;x.rb+=q.rb}}return h?x:null}
 // ===== 狙いリスト =====
-const SEGS=AXES;
+const SEGS=AXES;const SEGS3=['matsu','hi','you'];
 // 印と、その印の基本点数（組み合わせに印を付けると、その行の点数のもとになる）
 const MARKS=['★','◎','○','△','□','×'];
 const DEF_CFG={marks:{'★':5,'◎':4,'○':3,'△':2,'□':1,'×':0},combo:{},prevX:true,seatMerge:false,sub:{metric:'t',w:{matsu:50,hi:25,you:25,all:0}}};
@@ -290,40 +290,40 @@ function prevStd(rows,set,store,date){const pv=addDay(date,-1);const m=new Map()
 // 戻り値：台番ごとの行（図面・当日用。台番の○＋その日1位になる状態順の○を合わせた点数）
 //   と、.targets＝狙いタブ用の「1狙い1行」（台番の○だけの行／状態順の○だけの行）
 function neraiList(rows,set,base,ranks,o){const cfg=o.cfg,B=o.border||{},M=o.marks||{};const out=[],tg=[];
- const A={};for(const sg of SEGS)A[sg]=analysisFor(rows,set,ranks,o.store,sg,o.from,o.to,B,base,o.memo);
+ const A={};for(const sg of SEGS3)A[sg]=analysisFor(rows,set,ranks,o.store,sg,o.from,o.to,B,base,o.memo);
  const groups=[...new Set(o.members.map(r=>groupOf(r.m,set)))];const by=B.by||'hy';
  const PS=prevStd(rows,set,o.store,o.date);const useP=cfg.prevX!==false;const prevO=t=>{const v=PS.get(String(t));return v!=null&&v>=P.prev};
- const AXP=Object.assign({matsu:1,hi:1,you:1,all:1},cfg.axp||{});const PT0=(mk,code)=>mk&&mk!=='×'?SEGS.reduce((s,sg,i)=>s+(String(code)[i]==='1'?(+AXP[sg]||0):0),0):0;
+ const AXP=Object.assign({matsu:1,hi:1,you:1,all:1},cfg.axp||{});const PT0=(mk,code)=>mk&&mk!=='×'?SEGS3.reduce((s,sg,i)=>s+(String(code)[i]==='1'?(+AXP[sg]||0):0),0):0;
  const metricOf=u=>{if(!u)return null;const ix=by==='tk'?u.tk:u.hy;return cfg.sub.metric==='tt'?u.tt:ix[cfg.sub.metric]};
  const AXP0=AXP,mOf0=metricOf,GPT=new Map();
  for(const g of groups){const mem=o.members.filter(r=>groupOf(r.m,set)===g);const seg={};
-  const AXPg=AXP0;const PT=(mk,code)=>mk&&mk!=='×'?SEGS.reduce((s,sg,i)=>s+(String(code)[i]==='1'?(+AXPg[sg]||0):0),0):0;GPT.set(g,PT);
+  const AXPg=AXP0;const PT=(mk,code)=>mk&&mk!=='×'?SEGS3.reduce((s,sg,i)=>s+(String(code)[i]==='1'?(+AXPg[sg]||0):0),0):0;GPT.set(g,PT);
   const metricOf=mOf0;
-  for(const sg of SEGS){const val=String(segOf(o.date,sg));const og=A[sg].get(g);
+  for(const sg of SEGS3){const val=String(segOf(o.date,sg));const og=A[sg].get(g);
    const mk=u=>{const k=[o.store,g,sg,val,u.k].join('|');return M[k]==null?!!u.auto:!!M[k]};
    const tai=new Map(),st=new Map();
    if(og){for(const u of og.taiL)if(u.v===val)tai.set(String(u.k),{u,o:mk(u)});for(const u of og.stL)if(u.v===val)st.set(u.k,{u,o:mk(u)})}
    seg[sg]={tai,st}}
   for(const r of mem){const x=(o.tRanks||{})[r.s+'|'+r.t]||[];const one=RANK_KEYS.flatMap((k,i)=>x[i]>=1&&x[i]<=P.stMax?[x[i]===1?k:k+'~'+x[i]]:[]);
    const res={};let sub=0,code='',codeT='';const segT={};
-   for(const sg of SEGS){const T=seg[sg].tai.get(String(r.t));const ost=one.filter(k=>{const s=seg[sg].st.get(k);return s&&s.o});
+   for(const sg of SEGS3){const T=seg[sg].tai.get(String(r.t));const ost=one.filter(k=>{const s=seg[sg].st.get(k);return s&&s.o});
     const to=!!(T&&T.o);code+=(to||ost.length)?'1':'0';codeT+=to?'1':'0';
     const ix=T?(by==='tk'?T.u.tk:T.u.hy):null;const mv=metricOf(T&&T.u);if(mv!=null)sub+=mv*(+cfg.sub.w[sg]||0)/100;
     res[sg]={o:to,ost,u:T&&T.u,ix};segT[sg]={o:to,u:T&&T.u,mv:T?mv:null}}
    const pv=prevO(r.t);const mk=useP&&pv?'':comboMark(code,cfg),pts=PT(mk,code);out.push({axp:AXPg,s:r.s,t:r.t,m:r.m,g,pts,sub,score:pts+sub/P.subDiv,code,mark:mk,prev:pv,seg:res,one});
    const mT=useP&&pv?'':comboMark(codeT,cfg);tg.push({axp:AXPg,kind:'t',s:r.s,g,m:r.m,t:String(r.t),label:String(r.t),seat:String(r.t),pts:PT(mT,codeT),sub,score:PT(mT,codeT)+sub/P.subDiv,code:codeT,mark:mT,prev:pv,seg:segT})}
   // 状態順の行：その機種で、どれかの区分に○がある状態順ごとに1行
-  const keys=new Set();for(const sg of SEGS)for(const k of seg[sg].st.keys())keys.add(k);
+  const keys=new Set();for(const sg of SEGS3)for(const k of seg[sg].st.keys())keys.add(k);
   const ordK=[...keys].sort((a,b)=>skOrd(a)-skOrd(b));
   for(const k of ordK){let sub=0,code='';const segS={};
-   for(const sg of SEGS){const S=seg[sg].st.get(k);const so=!!(S&&S.o);code+=so?'1':'0';const mv=S?metricOf(S.u):null;if(mv!=null)sub+=mv*(+cfg.sub.w[sg]||0)/100;segS[sg]={o:so,u:S&&S.u,mv}}
+   for(const sg of SEGS3){const S=seg[sg].st.get(k);const so=!!(S&&S.o);code+=so?'1':'0';const mv=S?metricOf(S.u):null;if(mv!=null)sub+=mv*(+cfg.sub.w[sg]||0)/100;segS[sg]={o:so,u:S&&S.u,mv}}
    // 着席台番：その日の朝の時点でこの状態順1位になる台番。前日のデータがない（前日を含む期間）・1位が決まらない（同じ値）なら未定
    const[kb0,kn0]=k.split('~');const i=RANK_KEYS.indexOf(kb0),rn=+kn0||1;let seat=null;
    if(!(NEAR.includes(k.split('_')[0])&&o.hasPrev===false)){const w=mem.find(r=>((o.tRanks||{})[r.s+'|'+r.t]||[])[i]===rn);if(w)seat=String(w.t)}
    const pvS=seat!=null&&prevO(seat);const mS=useP&&pvS?'':comboMark(code,cfg);tg.push({axp:AXPg,kind:'s',s:o.store,g,m:[...new Set(mem.map(r=>r.m))].join('／'),k,label:stName(k),seat,pts:PT(mS,code),sub,score:PT(mS,code)+sub/P.subDiv,code,mark:mS,prev:pvS,seg:segS})}}
  if(cfg.seatMerge){const G=new Map(),T2=[];for(const x of tg){if(x.seat==null){T2.push(x);continue}const k=x.s+'|'+x.seat;if(G.has(k))G.get(k).push(x);else{const a=[x];G.set(k,a);T2.push(a)}}
   tg.length=0;for(const a of T2){if(!Array.isArray(a)){tg.push(a);continue}if(a.length===1){tg.push(a[0]);continue}
-   const b=a.find(x=>x.kind==='t')||a[0];const seg={};let code='';for(const sg of SEGS){const w=a.find(x=>x.seg[sg].o);code+=w?'1':'0';seg[sg]=w?w.seg[sg]:b.seg[sg]}
+   const b=a.find(x=>x.kind==='t')||a[0];const seg={};let code='';for(const sg of SEGS3){const w=a.find(x=>x.seg[sg].o);code+=w?'1':'0';seg[sg]=w?w.seg[sg]:b.seg[sg]}
    const sub=Math.max(...a.map(x=>x.sub));const pv=a.some(x=>x.prev);const mk=useP&&pv?'':comboMark(code,cfg);const PT=GPT.get(b.g)||PT0;
    tg.push(Object.assign({},b,{seg,code,sub,prev:pv,mark:mk,pts:PT(mk,code),score:PT(mk,code)+sub/P.subDiv,mlabel:a.map(x=>x.kind==='t'?'台番':x.label).join('、'),parts:a,mlist:a.map(x=>({l:x.kind==='t'?'台番':x.label,sc:x.score,k:x.kind})).sort((p,q)=>q.sc-p.sc),merged:a.length}))}}
  out.sort((a,b)=>b.score-a.score||String(a.t).localeCompare(String(b.t),'ja',{numeric:true}));out.forEach((x,i)=>x.rank=i+1);out.targets=tg;return out}

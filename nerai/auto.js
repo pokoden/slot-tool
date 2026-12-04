@@ -3,7 +3,7 @@
 const AC={m:new Map()};window.autoBust=()=>{AC.m=new Map()};
 const FN={prev:'据え置き',r3:'3日間',r7:'7日間',lr:'長期好調率',nb:'並び',sk:'飛び飛び',slump:'不調明け',tEnd:'台の日末尾',tYou:'台の曜日',tHi:'台の日',mAll:'機種7日間',mEnd:'機種の日末尾',mYou:'機種の曜日',mHi:'機種の日',end:'台番末尾',rot:'ローテーション'};
 const FK=Object.keys(FN);const MLV=new Set(['mAll','mEnd','mYou','mHi']);
-window.autoOn=()=>!!NPV().auto;
+window.autoOn=()=>false; // 自動狙いは廃止（2026-12-04 注文12）
 const NUM=t=>{const n=parseInt(t,10);return String(n)===String(t)?n:null};
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 function rkv(v){const o=v.map((x,i)=>i).sort((a,b)=>v[a]-v[b]);const r=new Array(v.length);let i=0;while(i<o.length){let j=i;while(j+1<o.length&&v[o[j+1]]===v[o[i]])j++;for(let k=i;k<=j;k++)r[o[k]]=(i+j)/2;i=j+1}return r}
