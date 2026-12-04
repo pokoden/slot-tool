@@ -877,7 +877,7 @@ function nerCfg(){const c=S.an.nerai||(S.an.nerai=JSON.parse(JSON.stringify(NC.D
 // 分析タブの期間を使う。終わりは狙う日の前日まで
 // ===== 本狙い（仮狙いと同じページ。違うのは参照先が月分析なだけ） =====
 function honPage(){listPage('hon')}
-window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;if(!(B.from&&B.to))return;const st=gaStart(B.from,B.to,B);if(st)gaKick(st)};
+window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;let first='9',last='0';for(const r of S.rows){if(r.d<first)first=r.d;if(r.d>last)last=r.d}const PD=anPer();const st=gaStart(PD.from||first,PD.to||last,B);if(st)gaKick(st)};
 
 function nerFor(store,date,members,tRanks){const k=store+'|'+date;if(NRC[k])return NRC[k];const set=setObj();
  let first='9';for(const r of S.rows)if(r.s===store&&r.d<first)first=r.d;
@@ -963,7 +963,7 @@ function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.m
  curDate();if(nr.so==='sdv')nr.so='def';if(nr.v!==109){nr.v=109;nr.so='def';nr.rev=0}if(!nr.so)nr.so='def';if(!nr.ixF)nr.ixF='';
  LS.set('nr_nr',nr);const cfg=nerCfg();
  let first='9',last='0';for(const r of R){if(r.d<first)first=r.d;if(r.d>last)last=r.d}
- if(mode==='hon'){const B=bordEff();B.allL=B.axL;delete B.axL;const hst=B.from&&B.to?(GAC.key===gaKey(B.from,B.to,B)?(GAC.done?'done':'busy'):'none'):'none';
+ if(mode==='hon'){const B=bordEff();B.allL=B.axL;delete B.axL;const PD=anPer();const hst=GAC&&GAC.key===gaKey(PD.from||first,PD.to||last,B)?(GAC.done?'done':'busy'):'none';
   if(hst!=='done'){const groupsH=[...new Set(R.map(r=>NC.groupOf(r.m,set)))].sort((a,b)=>a.localeCompare(b,'ja'));if(nr.g&&!groupsH.includes(nr.g))nr.g='';
    const selH=(id,Lx,v)=>`<select onchange="nr.${id}=this.value;honPage()">${Lx.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
    $('main').innerHTML=`${asBar()}<div class="card"><h2>🏆 狙いリスト</h2>${stChips('nr',ss,stores)}<div class="row">${selH('g',[['','すべての機種']].concat(groupsH.slice().sort(gOrd()).map(g=>[g,mShort(g)])),nr.g||'')}</div><div class="row"><input type="date" value="${esc(nr.d)}" min="${first}" max="${NC.addDay(last,NPV().nrMax)}" onchange="nrDate(this.value)" style="width:150px;font-size:16px"><button class="b sub" onclick="nrDef()">標準の並びに戻す</button></div><div class="row"><button class="b sub" onclick="nr.g='';ssAll('nr')">条件リセット</button><button class="b" onclick="honLoad()">読み込み</button></div></div><div class="card">${hst==='busy'?`計算中… ${GAC.doneDays}／${GAC.totalDays}日`:'月分析の読み込みがまだだよ。「読み込み」を押すと月分析と本狙いを計算するよ'}</div>`;return}}
