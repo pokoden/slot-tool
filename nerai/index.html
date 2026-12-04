@@ -879,6 +879,15 @@ function nerCfg(){const c=S.an.nerai||(S.an.nerai=JSON.parse(JSON.stringify(NC.D
 function honPage(){listPage('hon')}
 window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;if(!(B.from&&B.to))return;const st=gaStart(B.from,B.to,B);if(st)gaKick(st)};
 
+function nerFor(store,date,members,tRanks){const k=store+'|'+date;if(NRC[k])return NRC[k];const set=setObj();
+ let first='9';for(const r of S.rows)if(r.s===store&&r.d<first)first=r.d;
+ const PD=anPer();let from=PD.from||first;let to=PD.to||'9999-12-31';const pv=NC.addDay(date,-1);if(to>pv)to=pv;
+ // Nヶ月ボタンで選んだときは、狙う日の前の月までのNヶ月（例：3ヶ月・10/16→7/1〜9/30）
+ if(+PD.m>0){const[y,m]=date.slice(0,7).split('-').map(Number);from=ymOf(y,m-1-(+PD.m))+'-01';to=NC.addDay(date.slice(0,7)+'-01',-1)}
+ // 直近nヶ月（mが負数）のときは、狙う日の前日までの直近nヶ月
+ if(+PD.m<0){to=pv;from=NC.addDay(addMonS(pv,+PD.m),1)}
+ const base=NC.stdBase(S.rows,set,to);
+ const hasPrev=NC.storeHas(S.rows,store,pv);const L=NC.neraiList(S.rows,set,base,allRanks(),{store,date,members,tRanks,from,to,border:bordEff(),marks:S.an.marks||{},cfg:nerCfg(),hasPrev});L.from=from;L.to=to;nrEval(L,store,date,from,to);return NRC[k]=L}
 // 狙いの評価：台分析で○の区分だけ印を付ける（各種数値設定の「台分析で○」の印と色）。
 // 狙わない機種（狙い・図面・当日の印から外す）
 const nxL=()=>Array.isArray(npObj().nx)?npObj().nx:[];const nxHas=g=>nxL().includes(g);
