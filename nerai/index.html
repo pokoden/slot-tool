@@ -877,7 +877,7 @@ function nerCfg(){const c=S.an.nerai||(S.an.nerai=JSON.parse(JSON.stringify(NC.D
 // 分析タブの期間を使う。終わりは狙う日の前日まで
 // ===== 本狙い（仮狙いと同じページ。違うのは参照先が月分析なだけ） =====
 function honPage(){listPage('hon')}
-window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;let first='9',last='0';for(const r of S.rows){if(r.d<first)first=r.d;if(r.d>last)last=r.d}const PD=anPer();const st=gaStart(PD.from||first,PD.to||last,B);if(st)gaKick(st)};
+window.honLoad=()=>{const B=bordEff();B.allL=B.axL;delete B.axL;let first='9',last='0';for(const r of S.rows){if(r.d<first)first=r.d;if(r.d>last)last=r.d}const PD=anPer();gaStart(PD.from||first,PD.to||last,B);gaKick()};
 
 function nerFor(store,date,members,tRanks){const k=store+'|'+date;if(NRC[k])return NRC[k];const set=setObj();
  let first='9';for(const r of S.rows)if(r.s===store&&r.d<first)first=r.d;
