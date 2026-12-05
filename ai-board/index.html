@@ -47,6 +47,12 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .sec-b h4{margin:10px 0 4px;font-size:14px}
 .bubble h4{margin:8px 0 4px;font-size:14px}
 .wdet{margin:2px 0 8px 14px;color:#222;font-size:14px;line-height:1.7}
+.wtable{width:100%;border-collapse:collapse;font-size:14px;margin:2px 0 8px}
+.wtable th,.wtable td{padding:3px 6px;text-align:left;border-bottom:1px solid #ddd;vertical-align:top}
+.wtable th{font-size:13px;color:#555}
+.wtable td:first-child{white-space:nowrap}
+.wdetr>td{padding:0;border-bottom:none}
+.wdetr .wtable{margin:0}
 .wmark{color:#222;font-size:12px}
 .kvrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eee;font-size:15px}
 .kvrow .k{flex:0 0 88px;font-weight:bold}
@@ -777,6 +783,20 @@ if(typeof document!=='undefined'&&document.getElementById){
   function renderShareMd(text,regCtx){
     var lines=String(text||'').split('\n'),html='';
     var isDay=function(t){return /^\d{1,2}\/\d{1,2}\([日月火水木金土]\)/.test(t);};
+    var isSched=function(t){return /^\d{1,2}\/\d{1,2}\([日月火水木金土]\)\u3000/.test(t);};
+    var wCells=function(t){
+      var parts=t.trim().split(/\s+/),c1=parts[0]||'',c2=parts[1]||'',c3='—',pp='',ss='',ww='—';
+      for(var k=2;k<parts.length;k++){
+        var p=parts[k];
+        if((/°|℃/.test(p))&&c3==='—')c3=p;
+        else if(/^降水/.test(p))pp=p.replace(/^降水/,'');
+        else if(/^積雪/.test(p))ss=p.replace(/^積雪/,'');
+        else if(/^風速/.test(p))ww=p.replace(/^風速/,'').replace(/\/s$/,'');
+      }
+      var c4=pp?(ss?pp+'/'+ss:pp):(ss||'—');
+      return [c1,c2,c3,c4,ww];
+    };
+    var wRowHtml=function(c){return '<td>'+renderBody(c[0])+'</td><td>'+renderBody(c[1])+'</td><td>'+renderBody(c[2])+'</td><td>'+renderBody(c[3])+'</td><td>'+renderBody(c[4])+'</td>';};
     var curReg=regCtx||'',lastBlank=false;
     for(var i=0;i<lines.length;i++){
       var t=lines[i].trim();
@@ -789,28 +809,61 @@ if(typeof document!=='undefined'&&document.getElementById){
       if(/^# /.test(t)){html+='<h2>'+esc(t.slice(2))+'</h2>';continue;}
       if(/^## /.test(t)){html+='<h3>'+esc(t.slice(3))+'</h3>';continue;}
       if(/^- /.test(t)){html+='<div>・'+renderBody(t.slice(2))+'</div>';continue;}
-      if(t.charAt(0)==='▼'){
-        var regName=t.replace(/^▼/,'').replace(/\*\*/g,'').trim();
+      if(t.charAt(0)==='▼'||t.charAt(0)==='▶'){
+        var regName=t.replace(/^[▼▶]/,'').replace(/\*\*/g,'').trim();
         curReg=regName;
         var rkey='reg:'+regName,inner=[],j=i+1;
         while(j<lines.length){
           var u=lines[j].trim();
-          if(!u||u.charAt(0)==='▼'||/^\**今日の詳しく/.test(u))break;
+          if(!u||u.charAt(0)==='▼'||u.charAt(0)==='▶'||/^\**今日の詳しく/.test(u))break;
           inner.push(lines[j]);j++;
         }
-        var openR=wdOpen[rkey]!==false;
+        var defaultOpen=t.charAt(0)==='▼';
+        var openR=(rkey in wdOpen)?wdOpen[rkey]:defaultOpen;
         html+='<div class="wreg" data-wreg="'+esc(rkey)+'">'+renderBody(t)+' <span class="wmark">'+(openR?'\u25BE':'\u25B8')+'</span></div>'
           +'<div class="wregdet" style="display:'+(openR?'block':'none')+'">'+renderShareMd(inner.join('\n'),regName)+'</div>';
         i=j-1;
         continue;
       }
+      if(isSched(t)){
+        var srows=[],j=i;
+        while(j<lines.length){
+          var st=lines[j].trim();
+          if(!isSched(st))break;
+          var si=st.indexOf('　');
+          srows.push([st.slice(0,si),st.slice(si+1)]);
+          j++;
+        }
+        html+='<table class="wtable"><thead><tr><th>日付</th><th>予定</th></tr></thead><tbody>'
+          +srows.map(function(r){return '<tr><td>'+renderBody(r[0])+'</td><td>'+renderBody(r[1])+'</td></tr>';}).join('')
+          +'</tbody></table>';
+        i=j-1;
+        continue;
+      }
       if(isDay(t)){
-        var det=[];
-        while(i+1<lines.length&&/^\u3000/.test(lines[i+1])&&lines[i+1].trim()){det.push(lines[i+1].trim());i++;}
-        if(det.length){
-          var dkey=curReg+'|'+t,openD=wdOpen[dkey]===true;
-          html+='<div class="wday" data-wday="1" data-wkey="'+esc(dkey)+'">'+renderBody(t)+' <span class="wmark">'+(openD?'\u25BE':'\u25B8')+'</span></div>'
-            +'<div class="wdet" style="display:'+(openD?'block':'none')+'">'+det.map(function(d){return '<div>'+renderBody(d)+'</div>';}).join('')+'</div>';
+        var days=[],j=i;
+        while(j<lines.length){
+          var dt2=lines[j].trim();
+          if(!isDay(dt2))break;
+          var det=[],k=j+1;
+          while(k<lines.length&&/^\u3000/.test(lines[k])&&lines[k].trim()){det.push(lines[k].trim());k++;}
+          days.push({t:dt2,det:det});
+          j=k;
+        }
+        if(days.length&&days[0].det.length){
+          var rows='';
+          for(var di=0;di<days.length;di++){
+            var d=days[di],c=wCells(d.t);
+            var dkey=curReg+'|'+d.t,openD=wdOpen[dkey]===true;
+            rows+='<tr class="wday" data-wday="1" data-wkey="'+esc(dkey)+'"><td>'+renderBody(c[0])+' <span class="wmark">'+(openD?'\u25BE':'\u25B8')+'</span></td><td>'+renderBody(c[1])+'</td><td>'+renderBody(c[2])+'</td><td>'+renderBody(c[3])+'</td><td>'+renderBody(c[4])+'</td></tr>';
+            var hrows=d.det.map(function(dd){
+              var hc=wCells(dd);
+              return '<tr>'+wRowHtml(hc)+'</tr>';
+            }).join('');
+            rows+='<tr class="wdetr" style="display:'+(openD?'table-row':'none')+'"><td colspan="5"><table class="wtable"><thead><tr><th>時刻</th><th>天気</th><th>気温</th><th>降水雪</th><th>風速</th></tr></thead><tbody>'+hrows+'</tbody></table></td></tr>';
+          }
+          html+='<table class="wtable"><thead><tr><th>日付</th><th>天気</th><th>気温</th><th>降水雪</th><th>風速</th></tr></thead><tbody>'+rows+'</tbody></table>';
+          i=j-1;
           continue;
         }
       }
@@ -1231,7 +1284,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.id==='cancelSecEdit'){shareEditTitle=null;renderShare();}
     else if(el.closest&&el.closest('[data-wday]')){
       var wd=el.closest('[data-wday]'),det2=wd.nextElementSibling;
-      if(det2){var wopen=det2.style.display!=='none';det2.style.display=wopen?'none':'block';var mk=wd.querySelector('.wmark');if(mk)mk.textContent=wopen?'\u25B8':'\u25BE';var wk=wd.getAttribute('data-wkey');if(wk)wdOpen[wk]=!wopen;}
+      if(det2){var wopen=det2.style.display!=='none';det2.style.display=wopen?'none':(det2.tagName==='TR'?'table-row':'block');var mk=wd.querySelector('.wmark');if(mk)mk.textContent=wopen?'\u25B8':'\u25BE';var wk=wd.getAttribute('data-wkey');if(wk)wdOpen[wk]=!wopen;}
     }
     else if(el.closest&&el.closest('[data-wreg]')){
       var wr=el.closest('[data-wreg]'),rdet=wr.nextElementSibling;
