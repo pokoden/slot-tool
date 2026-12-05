@@ -1116,9 +1116,10 @@ function zuPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=>
  const dataDay=U&&!U.virt?date:null,mem=U?U.day:[],rk=U?U.rk:{};
  const editDay=dataDay||SR.reduce((a,r)=>r.d>a?r.d:a,'');
  LS.set('nr_zu',zu);
- // 狙いリストの表示（絞る順位・何位まで）に残る台番だけ○と番号。番号はいつも店舗内の狙い順
- const ZR=new Map();if(HV){for(const[k,h]of HV){if(h.tier>=3)continue;const p=k.lastIndexOf('|');if(k.slice(0,p)!==zu.s)continue;ZR.set(k.slice(p+1),{n:h.grp,j:'',c:mkBgN(h.grp),sc:h.score,mk:(h.tier===1?'本':'仮')+mkTxtN(h.grp)})}}
- else if(U){const NF=NPV();for(const x of U.T){if(!inR(x))continue;const t=x.kind==='t'?String(x.t):x.seat!=null?String(x.seat):null;if(t==null)continue;const n=x.r3[1];const o=ZR.get(t);if(o==null||n<o.n)ZR.set(t,{n,j:dMk(x),c:mjBg(x)})}}
+ // 狙いリストの表示（絞る順位・何位まで）に残る台番だけ○と番号。色は店舗機種内の番号、色の横の数字はお店の中の狙い順（本狙いをその店だけに絞った時の順番）
+ const ZR=new Map();if(HV){const mine=[...HV].filter(([k,h])=>h.tier<3&&k.slice(0,k.lastIndexOf('|'))===zu.s).sort((a,b)=>(a[1].rank||999)-(b[1].rank||999));const sn=new Map(mine.map(([k],i)=>[k.slice(k.lastIndexOf('|')+1),i+1]));
+  for(const[k,h]of HV){if(h.tier>=3)continue;const p=k.lastIndexOf('|');if(k.slice(0,p)!==zu.s)continue;ZR.set(k.slice(p+1),{n:sn.get(k.slice(p+1)),j:'',c:mkBgN(h.grp),sc:h.score,mk:(h.tier===1?'本':'仮')+mkTxtN(h.grp)})}}
+ else if(U){const NF=NPV();const srm=new Map(U.L.filter(y=>y.srank).map(y=>[String(y.t),y.srank]));for(const x of U.T){if(!inR(x))continue;const t=x.kind==='t'?String(x.t):x.seat!=null?String(x.seat):null;if(t==null)continue;const n=srm.get(t)||x.r3[1];const o=ZR.get(t);if(o==null||n<o.n)ZR.set(t,{n,j:dMk(x),c:mjBg(x)})}}
  const L=U?U.L.filter(x=>ZR.has(String(x.t))).map(x=>{const z=ZR.get(String(x.t));return Object.assign({},x,{rank:z.n,mj:z.j,mjc:z.c,score:z.sc!=null?z.sc:x.score,mark:z.mk!=null?z.mk:x.mark})}):[];const NM=new Map(L.map(x=>[String(x.t),x]));
  const dayR=new Map(dataDay?SR.filter(r=>r.d===dataDay).map(r=>[String(r.t),r]):[]);
  const zshow=S.an.zuShow||'';
