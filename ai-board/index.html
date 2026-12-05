@@ -823,7 +823,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       return '<div class="kvrow"><span class="k">'+esc(r.k)+'</span><span class="v">'+esc(r.v)+'</span><button class="cpbtn" data-copy="'+esc(r.v)+'">コピー</button></div>';
     }).join('');
   }
-  var REPORT_SUBS=['予定報告','立回り報告','イベント報告','貯金報告'];
+  var REPORT_SUBS=['スケジュール・天気予報','立回り報告','イベント報告','貯金報告'];
   var subHashNow={};
   function subHashOf(s){var h=5381;for(var i=0;i<s.length;i++){h=((h<<5)+h+s.charCodeAt(i))|0;}return 'h'+(h>>>0);}
   function seenSubsMap(){try{return JSON.parse(localStorage.getItem('kbSeenSubs')||'{}');}catch(e){return{};}}
