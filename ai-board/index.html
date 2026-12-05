@@ -48,11 +48,12 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .bubble h4{margin:8px 0 4px;font-size:14px}
 .wdet{margin:2px 0 8px 14px;color:#222;font-size:14px;line-height:1.7}
 .wtable{width:100%;border-collapse:collapse;font-size:14px;margin:2px 0 8px}
-.wtable th,.wtable td{padding:3px 6px;text-align:left;border-bottom:1px solid #ddd;vertical-align:top}
+.wtable th,.wtable td{padding:3px 4px;text-align:left;border-bottom:1px solid #ddd;vertical-align:top}
 .wtable th{font-size:13px;color:#555}
 .wtable td:first-child{white-space:nowrap}
-.wdetr>td{padding:0;border-bottom:none}
-.wdetr .wtable{margin:0}
+.wday>td{border-top:2px solid #999;font-weight:700;white-space:nowrap}
+.whr{font-size:13px}
+.whr td{white-space:nowrap}
 .wmark{color:#222;font-size:12px}
 .wreg .wmark{font-size:15px}
 .kvrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eee;font-size:15px}
@@ -857,11 +858,10 @@ if(typeof document!=='undefined'&&document.getElementById){
             var d=days[di],c=wCells(d.t);
             var dkey=curReg+'|'+d.t,openD=wdOpen[dkey]===true;
             rows+='<tr class="wday" data-wday="1" data-wkey="'+esc(dkey)+'"><td>'+renderBody(c[0])+' <span class="wmark">'+(openD?'\u25BE':'\u25B8')+'</span></td><td>'+renderBody(c[1])+'</td><td>'+renderBody(c[2])+'</td><td>'+renderBody(c[3])+'</td><td>'+renderBody(c[4])+'</td></tr>';
-            var hrows=d.det.map(function(dd){
+            rows+=d.det.map(function(dd){
               var hc=wCells(dd);
-              return '<tr>'+wRowHtml(hc)+'</tr>';
+              return '<tr class="whr" data-wkey="'+esc(dkey)+'" style="display:'+(openD?'table-row':'none')+'">'+wRowHtml(hc)+'</tr>';
             }).join('');
-            rows+='<tr class="wdetr" style="display:'+(openD?'table-row':'none')+'"><td colspan="5"><table class="wtable"><thead><tr><th>時刻</th><th>天気</th><th>気温</th><th>降水雪</th><th>風速</th></tr></thead><tbody>'+hrows+'</tbody></table></td></tr>';
           }
           html+='<table class="wtable"><thead><tr><th>日付</th><th>天気</th><th>気温</th><th>降水雪</th><th>風速</th></tr></thead><tbody>'+rows+'</tbody></table>';
           i=j-1;
@@ -1284,8 +1284,14 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.id==='saveShareSec')saveShareSection();
     else if(el.id==='cancelSecEdit'){shareEditTitle=null;renderShare();}
     else if(el.closest&&el.closest('[data-wday]')){
-      var wd=el.closest('[data-wday]'),det2=wd.nextElementSibling;
-      if(det2){var wopen=det2.style.display!=='none';det2.style.display=wopen?'none':(det2.tagName==='TR'?'table-row':'block');var mk=wd.querySelector('.wmark');if(mk)mk.textContent=wopen?'\u25B8':'\u25BE';var wk=wd.getAttribute('data-wkey');if(wk)wdOpen[wk]=!wopen;}
+      var wd=el.closest('[data-wday]'),wk=wd.getAttribute('data-wkey'),sib=wd.nextElementSibling,wopen=false,first=true;
+      while(sib&&sib.classList.contains('whr')&&sib.getAttribute('data-wkey')===wk){
+        if(first){wopen=sib.style.display!=='none';first=false;}
+        sib.style.display=wopen?'none':'table-row';
+        sib=sib.nextElementSibling;
+      }
+      var mk=wd.querySelector('.wmark');if(mk)mk.textContent=wopen?'\u25B8':'\u25BE';
+      if(wk)wdOpen[wk]=!wopen;
     }
     else if(el.closest&&el.closest('[data-wreg]')){
       var wr=el.closest('[data-wreg]'),rdet=wr.nextElementSibling;
