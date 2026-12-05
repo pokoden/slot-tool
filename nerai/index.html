@@ -519,6 +519,7 @@ let WIC=null;const winI=()=>{if(!WIC||WIC.r!==S.rows)WIC={r:S.rows,w:NC.winIdx(S
 function touPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);const ss=stSel(tu,stores);
  const all=(ss.length||stores.length)!==1;const TD=curDate();
  const units=unitsFor({ss,d:TD},stores,R,set).slice().sort((a,b)=>storeCmp(a.s,b.s));
+ const HV=honView(TD);
  const groups=[...new Set(units.flatMap(u=>u.day.map(r=>NC.groupOf(r.m,set))))].sort(gOrd());if(tu.g&&!groups.includes(tu.g))tu.g='';
  LS.set('nr_tu',tu);
  const keys=NC.RANK_KEYS;const cols=[];const wl=t=>t.length>3?t.slice(0,2)+'<br>'+t.slice(2):t;const nmode=tu.vm==='n';const W=nmode?winI():null;
@@ -534,14 +535,14 @@ function touPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=
  const sums=(lab1,lab2,t,ix)=>{const a=t.n?{g:t.g/t.n,bb:t.bb/t.n,rb:t.rb/t.n}:{g:0,bb:0,rb:0};const ixV=t.n?{g:a.g,bb:t.bbN===t.n?a.bb:null,rb:t.rbN===t.n?a.rb:null}:null;const ixTd=ix&&t.n&&t.m&&ixV?idxTds(t.m,ixV,t.s||''):e4;
   return`<tr class="sum"><td class="fix">${lab1}</td><td class="hl"></td><td></td><td></td><td class="hl">${t.g.toLocaleString()}</td><td>${t.bb}</td><td>${t.rb}</td><td class="pw">${P(t.g,t.bb)}</td><td class="pw">${P(t.g,t.rb)}</td><td class="pw">${P(t.g,t.bb+t.rb)}</td>${e4}${e}</tr><tr class="sum"><td class="fix">${lab2}</td><td class="hl"></td><td></td><td></td><td class="hl">${Math.round(a.g).toLocaleString()}</td><td>${a.bb.toFixed(1)}</td><td>${a.rb.toFixed(1)}</td><td class="pw">${P(t.g,t.bb)}</td><td class="pw">${P(t.g,t.rb)}</td><td class="pw">${P(t.g,t.bb+t.rb)}</td>${ixTd}${e}</tr>`};
  const flat=tu.so==='rank';const flatRows=[];const NF=NPV();
- const onlyF=nm=>!tu.only||!!dMk(nm);
+ const onlyF=(nm,s,t)=>{if(!tu.only)return true;if(HV){const h=HV.get(s+'|'+t);return !!(h&&h.tier<3)}return !!dMk(nm)};
  const head=`<tr><th class="fix s ${tu.so==='t'?'on':''}" onclick="tuSo('t')">台番</th>${flat?'<th>店舗</th><th>機種</th>':''}${[['rank','狙い<br>順','hl'],['mark','狙い<br>印'],['score','点数'],['g','回転'],['bb','BB'],['rb','RB'],['pbb','BB確率'],['prb','RB確率'],['pgs','合算']].map(([k,t])=>k==='g'?`<th class="s hl ${tu.so===k?'on':''}" onclick="tuSo('${k}')">${t}</th>`:k==='mark'?`<th class="s ${tu.only?'on':''}" onclick="tuOnly()">${t}${tu.only?'<br>のみ':''}</th>`:`<th class="s ${k==='rank'?'hl ':''}${tu.so===k?'on':''}" onclick="tuSo('${k}')">${t}</th>`).join('')}${[['ig','回転<br>指数'],['irb','RB<br>指数'],['igs','合算<br>指数'],['it','総合<br>指数']].map(([k,t])=>`<th class="s${k==='ig'?' hl':''} ${tu.so===k||ixFon(tu,k)?'on':''}" onclick="ixMenu(event,'tu','${k}')">${t}</th>`).join('')}<th class="s ${tu.ok?'on':''}" onclick="tuOk()">○${tu.ok?'<br>のみ':''}</th>${cols.map((c,i)=>`<th class="s hc${i===0?' hl':''} ${tu.so===c.k?'on':''}" onclick="tuSo('${c.k}')">${c.lab}</th>`).join('')}</tr>`;
  let body='';
  for(const u of units){const NM=u.TM;const pk=nmode?NC.winPicks(W,u.s,u.date):null;
   const wsum=(r,c)=>NC.winSum(W,u.s,pk,NC.groupOf(r.m,set),r.t,c.w);
   const nkey=(r,c)=>{const x=wsum(r,c);if(!x)return null;return c.m==='g'?x.g:-NC.den(x.g,c.m==='bb'?x.bb:c.m==='rb'?x.rb:x.bb+x.rb)};
   const tval=(r,k)=>{const nm=NM.get(String(r.t));
-   if(k==='rank')return inR(nm)&&nm.rank!==''?nm.rank:null;if(k==='mark')return dMk(nm)?0:null;if(k==='score')return nm?-nm.score:null;
+   if(k==='rank'){if(HV){const h=HV.get(u.s+'|'+r.t);return h&&h.tier<3?h.grp:null}return inR(nm)&&nm.rank!==''?nm.rank:null}if(k==='mark'){if(HV){const h=HV.get(u.s+'|'+r.t);return h&&h.tier<3?0:null}return dMk(nm)?0:null}if(k==='score'){if(HV){const h=HV.get(u.s+'|'+r.t);return h?-h.score:null}return nm?-nm.score:null}
    if(k==='g'||k==='bb'||k==='rb'||k==='pbb'||k==='prb'||k==='pgs'){const V=effV(u.s,u.date,r.t,u.virt?null:r);if(V.g==null)return null;return k==='g'?-V.g:k==='bb'?-(V.bb||0):k==='rb'?-(V.rb||0):NC.den(V.g,k==='pbb'?V.bb:k==='prb'?V.rb: (V.bb||0)+(V.rb||0))}
    if(k==='ig'||k==='irb'||k==='igs'||k==='it'||k==='itk'){const V=effV(u.s,u.date,r.t,u.virt?null:r);const x=idxOfV(r.m,V);if(k==='it'){const n=touTot(x);return n==null?null:-n}if(k==='itk'){const tk=V.bb!=null&&V.rb!=null?tkRowIdx({s:u.s,m:r.m,g:V.g,bb:V.bb,rb:V.rb},set):null;const n=touTkTot(tk);return n==null?null:-n}const n=x?x[{ig:'g',irb:'rb',igs:'gs'}[k]]:null;return n==null?null:-n}
    if(!soC||soC.k!==k)return null;
@@ -553,24 +554,24 @@ function touPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=
    const acc=rows=>{const t={n:0,g:0,bb:0,rb:0,bbN:0,rbN:0,m:null,s:u.s};for(const r of rows){const V=effV(u.s,u.date,r.t,u.virt?null:r);if(V.g==null)continue;t.n++;t.g+=V.g||0;if(V.bb!=null){t.bb+=V.bb;t.bbN++}if(V.rb!=null){t.rb+=V.rb;t.rbN++}if(!t.m)t.m=r.m}return t};
    const t=acc(L);st.n+=t.n;st.g+=t.g;st.bb+=t.bb;st.rb+=t.rb;st.bbN=(st.bbN||0)+t.bbN;st.rbN=(st.rbN||0)+t.rbN;st.m=st.m||t.m;st.s=u.s;
    const full=(all?sShort(u.s)+'｜':'')+[...new Set(L.map(r=>r.m))].join('／');
-   if(!flat&&!(tu.only&&!L.some(r=>onlyF(NM.get(String(r.t))))))body+=band(NCOL,(all?sShort(u.s)+'｜':'')+mShort(g),full,`${L.length}台・${NC.typeOf(L[0].m,set)==='N'?'ノーマル':'AT'}`);
+   if(!flat&&!(tu.only&&!L.some(r=>onlyF(NM.get(String(r.t)),u.s,String(r.t)))))body+=band(NCOL,(all?sShort(u.s)+'｜':'')+mShort(g),full,`${L.length}台・${NC.typeOf(L[0].m,set)==='N'?'ノーマル':'AT'}`);
    const VV=L.map(r=>effV(u.s,u.date,r.t,u.virt?null:r));const gst=VV.some(V=>V.g>0)?{g:{max:Math.max(0,...VV.map(V=>V.g||0)),n:VV.filter(V=>V.g!=null).length},bb:mm(VV.map(V=>V.g>0&&V.bb!=null?NC.den(V.g,V.bb):null)),rb:mm(VV.map(V=>V.g>0&&V.rb!=null?NC.den(V.g,V.rb):null)),gs:mm(VV.map(V=>V.g>0&&V.bb!=null&&V.rb!=null?NC.den(V.g,V.bb+V.rb):null))}:null;
    cst={};if(nmode)for(const c of cols){const vs=L.map(r=>{const x=wsum(r,c);return x?(c.m==='g'?x.g:NC.den(x.g,c.m==='bb'?x.bb:c.m==='rb'?x.rb:x.bb+x.rb)):null});cst[c.k]=c.m==='g'?{max:Math.max(0,...vs.filter(v=>v!=null)),n:L.length}:mm(vs)}
    const sy2=(k,v)=>{const y=gst?tintGR(v,gst[k]):'';return y?` style="${y}"`:''};const sy=(k,v)=>{const y=gst&&(k==='g'?barSty(v,gst.g):tintSty(v,gst[k]));return y?` style="${y}"`:''};
-   const mkRow=(r,ex)=>{const x=u.rk[r.s+'|'+r.t]||[];const nm=NM.get(String(r.t));
+   const mkRow=(r,ex)=>{const x=u.rk[r.s+'|'+r.t]||[];const nm=NM.get(String(r.t));const hv=HV?HV.get(u.s+'|'+r.t):null;
     const real=u.virt?null:r,mk=manKey(u.s,u.date,r.t),mo=manAll()[mk],V=effV(u.s,u.date,r.t,real),sty=real&&!mo;
     const inp=(f,w)=>`<td${f==='g'?' class="hl"':''}${f==='g'&&sty&&V.g!=null?sy('g',V.g):''}><input inputmode="numeric" class="mi${w}" type="text" min="0" value="${V[f]==null?'':V[f]}" data-r="${real?real[f]:''}" data-k="${esc(mk)}" data-f="${f}" oninput="touIn(this)" onchange="touCh(this)" style="text-align:right"></td>`;
     const pc=(c,k,n)=>`<td data-c="${c}" class="pw"${sty&&V.g>0&&n!=null?sy2(k,NC.den(V.g,n)):''}>${probT(V.g,n==null?null:n)}</td>`;
-    return`<tr data-m="${esc(r.m)}" data-s="${esc(u.s)}"><td class="fix">${esc(r.t)}</td>${ex}<td class="hl">${inR(nm)?nm.rank:''}</td><td class="mkc" style="text-align:center${mjBg(nm)?';background:'+mjBg(nm):''}">${esc(dMk(nm))}</td><td>${nm?nm.score.toFixed(1):''}</td>${inp('g','')}${inp('bb',' s')}${inp('rb',' s')}${pc('pbb','bb',V.bb)}${pc('prb','rb',V.rb)}${pc('pgs','gs',V.bb!=null&&V.rb!=null?V.bb+V.rb:null)}${idxTds(r.m,V,u.s)}${cols.map((c,i)=>nmode?ncell(r,c,i):rkCell(x[c.i],c,L.length,i)).join('')}</tr>`};
-   if(tu.only&&!L.some(r=>onlyF(NM.get(String(r.t)))))continue;
-   if(flat){for(const r of L){const nm=NM.get(String(r.t));if(onlyF(nm))flatRows.push({nm,s:u.s,t:r.t,html:mkRow(r,`${stTd(u.s)}<td class="l ml" title="${esc(r.m)}">${esc(mShort(g))}</td>`)})}}
-   else body+=L.filter(r=>onlyF(NM.get(String(r.t)))).map(r=>mkRow(r,'')).join('');
+    return`<tr data-m="${esc(r.m)}" data-s="${esc(u.s)}"><td class="fix">${esc(r.t)}</td>${ex}<td class="hl">${HV?(hv&&hv.tier<3?hv.grp:''):(inR(nm)?nm.rank:'')}</td><td class="mkc" style="text-align:center${(HV?(hv&&hv.tier<3?mkBgN(hv.grp):''):(mjBg(nm)||''))?';background:'+(HV?(hv&&hv.tier<3?mkBgN(hv.grp):''):mjBg(nm)):''}">${esc(HV?(hv&&hv.tier<3?(hv.tier===1?'本':'仮')+mkTxtN(hv.grp):''):dMk(nm))}</td><td>${HV?(hv?hv.score.toFixed(1):''):(nm?nm.score.toFixed(1):'')}</td>${inp('g','')}${inp('bb',' s')}${inp('rb',' s')}${pc('pbb','bb',V.bb)}${pc('prb','rb',V.rb)}${pc('pgs','gs',V.bb!=null&&V.rb!=null?V.bb+V.rb:null)}${idxTds(r.m,V,u.s)}${cols.map((c,i)=>nmode?ncell(r,c,i):rkCell(x[c.i],c,L.length,i)).join('')}</tr>`};
+   if(tu.only&&!L.some(r=>onlyF(NM.get(String(r.t)),u.s,String(r.t))))continue;
+   if(flat){for(const r of L){const nm=NM.get(String(r.t));if(onlyF(nm,u.s,String(r.t)))flatRows.push({nm,hv:HV?HV.get(u.s+'|'+r.t):null,s:u.s,t:r.t,html:mkRow(r,`${stTd(u.s)}<td class="l ml" title="${esc(r.m)}">${esc(mShort(g))}</td>`)})}}
+   else body+=L.filter(r=>onlyF(NM.get(String(r.t)),u.s,String(r.t))).map(r=>mkRow(r,'')).join('');
    if(!flat&&!tu.only&&t.n)body+=sums('合計','平均',t,1);
-   if(!flat&&tu.only){const F=L.filter(r=>onlyF(NM.get(String(r.t))));const t2=acc(F);so.n+=t2.n;so.g+=t2.g;so.bb+=t2.bb;so.rb+=t2.rb;so.bbN+=t2.bbN;so.rbN+=t2.rbN;if(t2.n)so.k++;if(t2.n)body+=sums('合計','平均',t2,1)}}
+   if(!flat&&tu.only){const F=L.filter(r=>onlyF(NM.get(String(r.t)),u.s,String(r.t)));const t2=acc(F);so.n+=t2.n;so.g+=t2.g;so.bb+=t2.bb;so.rb+=t2.rb;so.bbN+=t2.bbN;so.rbN+=t2.rbN;if(t2.n)so.k++;if(t2.n)body+=sums('合計','平均',t2,1)}}
   if(all&&!tu.g&&ng>1&&!flat&&!tu.only&&st.n)body+=band(NCOL,sShort(u.s)+'｜全体',sShort(u.s)+'｜全機種の合計',`${st.n}台`,'st')+sums('店計','店平均',st,0);
   if(all&&!tu.g&&!flat&&tu.only&&so.k>1&&so.n)body+=band(NCOL,sShort(u.s)+'｜全体',sShort(u.s)+'｜全機種の合計',`${so.n}台`,'st')+sums('店計','店平均',so,0)}
  // 狙い順の見出しをタップ：帯をやめて、全店舗・全機種を1列に（順位の小さい順。順位なしは最後に点数順）
- if(flat){const d=tu.rev?-1:1;flatRows.sort((a,b)=>{const ra=inR(a.nm)&&a.nm.rank!==''?a.nm.rank:null,rb=inR(b.nm)&&b.nm.rank!==''?b.nm.rank:null;if(ra==null&&rb!=null)return 1;if(rb==null&&ra!=null)return-1;if(ra!=null)return(ra-rb)*d;return(b.nm?b.nm.score:0)-(a.nm?a.nm.score:0)||a.s.localeCompare(b.s,'ja')||String(a.t).localeCompare(String(b.t),'ja',{numeric:true})});body=flatRows.map(o=>o.html).join('')}
+ if(flat){const d=tu.rev?-1:1;flatRows.sort((a,b)=>{const ra=HV?(a.hv&&a.hv.tier<3?a.hv.rank:null):(inR(a.nm)&&a.nm.rank!==''?a.nm.rank:null),rb=HV?(b.hv&&b.hv.tier<3?b.hv.rank:null):(inR(b.nm)&&b.nm.rank!==''?b.nm.rank:null);if(ra==null&&rb!=null)return 1;if(rb==null&&ra!=null)return-1;if(ra!=null)return(ra-rb)*d;const sa=HV?(a.hv?a.hv.score:0):(a.nm?a.nm.score:0),sb=HV?(b.hv?b.hv.score:0):(b.nm?b.nm.score:0);return(sb-sa)||a.s.localeCompare(b.s,'ja')||String(a.t).localeCompare(String(b.t),'ja',{numeric:true})});body=flatRows.map(o=>o.html).join('')}
  $('main').innerHTML=`${asBar()}<div class="card"><h2>🎯 当日データ</h2>
  ${stChips('tu',ss,stores)}<div class="row"><b style="font-size:15px">${TD}${TD?'（'+'日月火水木金土'[new Date(TD+'T00:00:00Z').getUTCDay()]+'）':''}</b></div>
  <div class="row">${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),tu.g||'')}</div>
@@ -969,6 +970,33 @@ function neraiKbn(x, date){
   }
   return'位置';
 }
+// ===== 本狙いの付け直し（本狙いページ・図面・当日で共用） =====
+const mkTxtN=n=>{const r=rmL()[n-1];const t=r?String(r.t||'').trim():'';return t||String(n)};
+const mkBgN=n=>{const r=rmL()[n-1];return r&&r.c?r.c:''};
+function rankAllT(T){const cmpT=(a,b)=>b.score-a.score||(b.tti??-1)-(a.tti??-1)||a.s.localeCompare(b.s,'ja')||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):String(a.seat==null?'':a.seat).localeCompare(String(b.seat==null?'':b.seat),'ja',{numeric:true})||a.g.localeCompare(b.g,'ja')||NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1);
+ T.sort(cmpT);let nn=0;for(const x of T){x.rank='';if(!inR(x))continue;x.rank=++nn}T.forEach((x,i)=>x.pos=i);
+ {T.slice().sort((a,b)=>storeCmp(a.s,b.s)||gS(a.s,a.g,b.g)||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1)).forEach((x,i)=>x.dpos=i)}}
+// 仮狙いの並び（pos/dpos）を覚えた上で、月分析の数字で○・点数・印を付け直し、3段の番号（全体hRank・店舗機種内hGrp）を振る
+function honApply(T,date){const GA3=new Map();for(const u of GAC.L)GA3.set(u.sg+'|'+u.v+'|'+u.k+'|'+u.s+'|'+u.grp,u);const cfg=nerCfg();const RA=bordEff().ratio,MU=cfg.mul,okN=(rt,v)=>rt===''||rt==null||!isFinite(+rt)||(v||0)*100+1e-9>=+rt;const PAX={matsu:['matsu'],dou:['hi'],you:['you']};
+ const sub=(x,rk)=>{x.seg=Object.assign({},x.seg);for(const sg of SEGS3){const gu=rk?GA3.get(sg+'|'+NC.segOf(date,sg)+'|'+rk+'|'+x.s+'|'+x.g):null;x.seg[sg]=gu?{o:!!gu.on,u:gu,mv:gu.tt}:{o:false,u:null,mv:null}}};
+ const one=x=>{const ev={};let sc=0,ttS=0,ttN=0,miss=0,anyO=false;const win=(x.kind==='s'&&x.k)?String(x.k).split('~')[0].split('_')[0]:'';const exp=PAX[win]||null;const axes=exp||SEGS3;for(const sg of SEGS3){const ao=!!(x.seg[sg]&&x.seg[sg].o);ev[sg]=ao?'a':'x';if(ao)anyO=true}for(const sg of axes){const ao=!!(x.seg[sg]&&x.seg[sg].o);const u=x.seg[sg]&&x.seg[sg].u;if(u&&u.tt!=null&&okN(RA,u.ratio)){sc+=u.tt*(ao?(+MU.a[sg]||1):1);ttS+=u.tt;ttN++}else miss++}let op=0;for(const sg of axes)if(x.seg[sg]&&x.seg[sg].o)op+=(+(MU.p||{})[sg]||0);x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=exp?(ttN?sc/ttN:0):sc/3;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;const pvX=cfg.prevX!==false&&x.prev;x.mark=!pvX&&anyO?'○':''};
+ const ban=x=>nxHas(x.g)||ceHas(x.ev);
+ for(const x of T){x.kPos=x.pos;x.kDpos=x.dpos;x.kMark=dMk(x);x.kScore=x.score;x.hrk=x.r3?x.r3[2]:null;sub(x,x.r3?x.r3[2]:'');one(x);if(ban(x))x.mark='';if(x.parts){x.parts=x.parts.map(p=>Object.assign({},p));for(const p of x.parts){sub(p,x.r3?x.r3[2]:'');one(p);if(ban(p)){p.nx=1;p.mark=''}}x.mlist=x.parts.map(p=>({l:p.kind==='t'?'台番':p.label,sc:p.score,k:p.kind})).sort((p,q)=>q.sc-p.sc)}}
+ rankT(T);rankAllT(T);
+ // 3段の一覧：1段目＝本狙いの印（本狙いの点数順）、2段目＝仮狙いの印だけ（仮狙いの点数順）、3段目＝印なし（仮狙いページと同じ順）。1・2段目は全体と店舗機種内で番号を振り直す
+ for(const x of T){const hm=dMk(x);x.hTier=hm?1:(x.kMark?2:3);x.hOrd=x.hTier===1?x.pos:(x.hTier===2?x.kPos:x.kDpos)}
+ {let gn=0;const gc={};for(const x of T.slice().sort((a,b)=>a.hTier-b.hTier||a.hOrd-b.hOrd)){if(x.hTier<3){x.hRank=++gn;const k3=x.s+'|'+x.g;gc[k3]=(gc[k3]||0)+1;x.hGrp=gc[k3]}else{x.hRank='';x.hGrp=''}}}}
+// 図面・当日用：その日の本狙いの結果を台番ごとに引ける形にする（保存済み月分析が無い時はnull＝従来表示）
+let HVC=null;
+function honView(date){if(!GAC||!GAC.done)return null;const key=date+'|'+GAC.key+'|'+bordEff().ratio+'|'+JSON.stringify(S.an.nerai||{});if(HVC&&HVC.key===key)return HVC.map;
+ const stores=[...new Set(S.rows.map(r=>r.s))].sort(storeCmp);const units=unitsAll(date,stores,S.rows,setObj());
+ const T=[];for(const u of units)for(const x of u.T)T.push(Object.assign({date:u.date,virt:u.virt},x));
+ rankAllT(T);honApply(T,date);
+ const M=new Map();for(const x of T){const seat=x.kind==='t'?String(x.t):x.seat!=null?String(x.seat):null;if(seat==null)continue;const k=x.s+'|'+seat;const o=M.get(k);
+  const cand={tier:x.hTier,grp:x.hGrp,rank:x.hRank,score:x.hTier===1?x.score:x.kScore};
+  if(!o||cand.tier<o.tier||(cand.tier===o.tier&&(cand.grp||999)<(o.grp||999)))M.set(k,cand)}
+ HVC={key,map:M};return M}
+
 function nerPage(){listPage('ner')}
 function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);const ss=stSel(nr,stores);
  const all=(ss.length||stores.length)!==1;
@@ -996,15 +1024,7 @@ function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.m
   {T.slice().sort((a,b)=>storeCmp(a.s,b.s)||gS(a.s,a.g,b.g)||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1)).forEach((x,i)=>x.dpos=i)}};
  rankAll();
  // 本狙い：仮狙いの順位で月分析の結果を引き、○・点数・印を月分析の数字で付け直して並べ直す
- if(mode==='hon'){const GA3=new Map();for(const u of GAC.L)GA3.set(u.sg+'|'+u.v+'|'+u.k+'|'+u.s+'|'+u.grp,u);const RA=bordEff().ratio,MU=cfg.mul,okN=(rt,v)=>rt===''||rt==null||!isFinite(+rt)||(v||0)*100+1e-9>=+rt;const PAX={matsu:['matsu'],dou:['hi'],you:['you']};
-  const sub=(x,rk)=>{x.seg=Object.assign({},x.seg);for(const sg of SEGS3){const gu=rk?GA3.get(sg+'|'+NC.segOf(date,sg)+'|'+rk+'|'+x.s+'|'+x.g):null;x.seg[sg]=gu?{o:!!gu.on,u:gu,mv:gu.tt}:{o:false,u:null,mv:null}}};
-  const one=x=>{const ev={};let sc=0,ttS=0,ttN=0,miss=0,anyO=false;const win=(x.kind==='s'&&x.k)?String(x.k).split('~')[0].split('_')[0]:'';const exp=PAX[win]||null;const axes=exp||SEGS3;for(const sg of SEGS3){const ao=!!(x.seg[sg]&&x.seg[sg].o);ev[sg]=ao?'a':'x';if(ao)anyO=true}for(const sg of axes){const ao=!!(x.seg[sg]&&x.seg[sg].o);const u=x.seg[sg]&&x.seg[sg].u;if(u&&u.tt!=null&&okN(RA,u.ratio)){sc+=u.tt*(ao?(+MU.a[sg]||1):1);ttS+=u.tt;ttN++}else miss++}let op=0;for(const sg of axes)if(x.seg[sg]&&x.seg[sg].o)op+=(+(MU.p||{})[sg]||0);x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=exp?(ttN?sc/ttN:0):sc/3;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;const pvX=cfg.prevX!==false&&x.prev;x.mark=!pvX&&anyO?'○':''};
-  const ban=x=>nxHas(x.g)||ceHas(x.ev);
-  for(const x of T){x.kPos=x.pos;x.kDpos=x.dpos;x.kMark=dMk(x);x.hrk=x.r3?x.r3[2]:null;sub(x,x.r3?x.r3[2]:'');one(x);if(ban(x))x.mark='';if(x.parts){x.parts=x.parts.map(p=>Object.assign({},p));for(const p of x.parts){sub(p,x.r3?x.r3[2]:'');one(p);if(ban(p)){p.nx=1;p.mark=''}}x.mlist=x.parts.map(p=>({l:p.kind==='t'?'台番':p.label,sc:p.score,k:p.kind})).sort((p,q)=>q.sc-p.sc)}}
-  rankT(T);rankAll();
-  // 3段の一覧：1段目＝本狙いの印（本狙いの点数順）、2段目＝仮狙いの印だけ（仮狙いの点数順）、3段目＝印なし（仮狙いページと同じ順）。1・2段目は全体と店舗機種内で番号を振り直す
-  for(const x of T){const hm=dMk(x);x.hTier=hm?1:(x.kMark?2:3);x.hOrd=x.hTier===1?x.pos:(x.hTier===2?x.kPos:x.kDpos)}
-  {let gn=0;const gc={};for(const x of T.slice().sort((a,b)=>a.hTier-b.hTier||a.hOrd-b.hOrd)){if(x.hTier<3){x.hRank=++gn;const k3=x.s+'|'+x.g;gc[k3]=(gc[k3]||0)+1;x.hGrp=gc[k3]}else{x.hRank='';x.hGrp=''}}}}
+ if(mode==='hon')honApply(T,date)
  // ---- 表示（見出しタップの並べ替え・印のみ。順位は変えない）----
  const MO=NC.MARKS;const nat=(a,b)=>String(a).localeCompare(String(b),'ja',{numeric:true});
  const SV=k=>{const m=k.match(/^c_(matsu|hi|you)_(\d)$/);
@@ -1048,7 +1068,7 @@ function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.m
   let lab=x.kind==='t'?'台番':esc(x.label),mi=-1;if(x.mlist&&x.mlist.length>1){mi=_ml.push(x.mlist)-1;lab=esc(x.mlist[0].l)+`<b style="color:#111"> +${x.mlist.length-1}</b>`}const bg=stBg(x.s);
   const hMk=mode==='hon'?(x.hTier<3?(x.hTier===1?'本':'仮')+mkTxt(x.hGrp):''):null;
   const hBg=mode==='hon'?(x.hTier<3?((rmL()[x.hGrp-1]||{}).c||''):''):mjBg(x);
-  return`<tr><td class="fix fs l"${bg?` style="background:${bg}"`:''} title="${esc(x.m)}"><b>${esc(stShort(x.s))}</b><span class="mn">${esc(mShort(x.g))}</span></td>${seat}<td class="l tn ${x.kind==='s'?'sl':''}" style="white-space:nowrap;${x.kind==='s'?'color:#1f5fd6;font-weight:600;':''}${mi>=0?'cursor:pointer':''}"${mi>=0?` onclick="nrML(event,${mi})"`:''}>${lab}</td><td>${neraiKbn(x,date)}</td><td class="mkc" style="text-align:center${hBg?';background:'+hBg:''}">${mode==='hon'?esc(hMk):mkBox(dMk(x))}</td>${EVS.map(sg=>evTd(x.ev&&x.ev[sg])).join('')}<td class="ox3" style="text-align:center">${x.prev?'<span class="mk a">○</span>':''}</td><td>${x.opt!=null?(+x.opt.toFixed(1)).toString():''}</td><td>${x.ix!=null?x.ix.toFixed(1):''}</td><td class="sc">${x.score.toFixed(1)}</td><td><b>${mode==='hon'?(x.hTier<3?x.hRank:''):(inR(x)?x.rank:'')}</b></td>${SEGS3.map(sg=>cells(x,sg)).join('')}${hist(x)}</tr>`}).join('');
+  return`<tr><td class="fix fs l"${bg?` style="background:${bg}"`:''} title="${esc(x.m)}"><b>${esc(stShort(x.s))}</b><span class="mn">${esc(mShort(x.g))}</span></td>${seat}<td class="l tn ${x.kind==='s'?'sl':''}" style="white-space:nowrap;${x.kind==='s'?'color:#1f5fd6;font-weight:600;':''}${mi>=0?'cursor:pointer':''}"${mi>=0?` onclick="nrML(event,${mi})"`:''}>${lab}</td><td>${neraiKbn(x,date)}</td><td class="mkc" style="text-align:center${hBg?';background:'+hBg:''}">${mode==='hon'?esc(hMk):mkBox(dMk(x))}</td>${EVS.map(sg=>evTd(x.ev&&x.ev[sg])).join('')}<td class="ox3" style="text-align:center">${x.prev?'<span class="mk a">○</span>':''}</td><td>${x.opt!=null?(+x.opt.toFixed(1)).toString():''}</td><td>${x.ix!=null?x.ix.toFixed(1):''}</td><td class="sc">${(mode==='hon'&&x.hTier!==1?x.kScore:x.score).toFixed(1)}</td><td><b>${mode==='hon'?(x.hTier<3?x.hRank:''):(inR(x)?x.rank:'')}</b></td>${SEGS3.map(sg=>cells(x,sg)).join('')}${hist(x)}</tr>`}).join('');
  const TH=(k,t,cls='',ex='')=>`<th class="s ${nr.so===k?'on':''} ${cls}" ${ex} onclick="nrSo('${k}')">${t}</th>`;
  const gh=sg=>`<th colspan="6" class="gl gr">${SEGN[sg]}${oneDate&&date?'<br>'+segv(sg,date):''}</th>`;
  const head='<tr>'+TH('sm','店舗<br>機種','fix fs','rowspan="2"')+TH('seat','着席<br>台番','','rowspan="2"')+TH('label','狙い','','rowspan="2"')+TH('kbn','狙い<br>区分','','rowspan="2"')
@@ -1092,13 +1112,14 @@ function zuPage(){const R=S.rows,set=setObj();const stores=[...new Set(R.map(r=>
  if(!zu.s){$('main').innerHTML='<div class="card">データがないよ</div>';return}
  const Z=zStore(zu.s);const SR=R.filter(r=>r.s===zu.s);
  // 図面は狙いの日付に合わせる。その日にデータがあればその日の数字、なければ数字なし（ほかの日の数字は出さない）
- const date=curDate();const U=unitsAll(date,stores,R,set).find(u=>u.s===zu.s);
+ const date=curDate();const HV=honView(date);const U=unitsAll(date,stores,R,set).find(u=>u.s===zu.s);
  const dataDay=U&&!U.virt?date:null,mem=U?U.day:[],rk=U?U.rk:{};
  const editDay=dataDay||SR.reduce((a,r)=>r.d>a?r.d:a,'');
  LS.set('nr_zu',zu);
  // 狙いリストの表示（絞る順位・何位まで）に残る台番だけ○と番号。番号はいつも店舗内の狙い順
- const ZR=new Map();if(U){const NF=NPV();for(const x of U.T){if(!inR(x))continue;const t=x.kind==='t'?String(x.t):x.seat!=null?String(x.seat):null;if(t==null)continue;const n=x.r3[1];const o=ZR.get(t);if(o==null||n<o.n)ZR.set(t,{n,j:dMk(x),c:mjBg(x)})}}
- const L=U?U.L.filter(x=>ZR.has(String(x.t))).map(x=>{const z=ZR.get(String(x.t));return Object.assign({},x,{rank:z.n,mj:z.j,mjc:z.c})}):[];const NM=new Map(L.map(x=>[String(x.t),x]));
+ const ZR=new Map();if(HV){for(const[k,h]of HV){if(h.tier>=3)continue;const p=k.lastIndexOf('|');if(k.slice(0,p)!==zu.s)continue;ZR.set(k.slice(p+1),{n:h.grp,j:'',c:mkBgN(h.grp),sc:h.score,mk:(h.tier===1?'本':'仮')+mkTxtN(h.grp)})}}
+ else if(U){const NF=NPV();for(const x of U.T){if(!inR(x))continue;const t=x.kind==='t'?String(x.t):x.seat!=null?String(x.seat):null;if(t==null)continue;const n=x.r3[1];const o=ZR.get(t);if(o==null||n<o.n)ZR.set(t,{n,j:dMk(x),c:mjBg(x)})}}
+ const L=U?U.L.filter(x=>ZR.has(String(x.t))).map(x=>{const z=ZR.get(String(x.t));return Object.assign({},x,{rank:z.n,mj:z.j,mjc:z.c,score:z.sc!=null?z.sc:x.score,mark:z.mk!=null?z.mk:x.mark})}):[];const NM=new Map(L.map(x=>[String(x.t),x]));
  const dayR=new Map(dataDay?SR.filter(r=>r.d===dataDay).map(r=>[String(r.t),r]):[]);
  const zshow=S.an.zuShow||'';
  const zval=t=>{if(!zshow)return'';const v=effV(zu.s,date,t,dayR.get(String(t)));
@@ -1639,7 +1660,7 @@ document.getElementById('gpt').value=T.replace('{TODAY}',td).replace('{DAYS}',da
 window.gpCopy=async()=>{const t=document.getElementById('gpt'),b=document.getElementById('gpb');render();let ok=false;try{await navigator.clipboard.writeText(t.value);ok=true}catch(e){}if(!ok){t.focus();t.select();t.setSelectionRange(0,t.value.length);try{ok=document.execCommand('copy')}catch(e){}}if(ok){b.textContent='コピー済';setTimeout(()=>b.textContent='コピー',1500)}};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render);else render()})();
 // 即反映：入力・変更・操作のたびに計算の作り置きを全部捨てる。画面に戻ったときも捨てて描き直す。新しい版が出ていたら読み直す
-window.bust=()=>{if(window.autoBust)autoBust();NRC={};NRG={nrc:null,m:{}};TKC=null;GOC=null;WIC=null;ARC=null;LAC=null;ANC=null;KIX=null;KBC=null;NPC=null;TOUB=null;KNOWN_R=null;KST_R=null;if(NC.clr)NC.clr()};
+window.bust=()=>{if(window.autoBust)autoBust();NRC={};NRG={nrc:null,m:{}};TKC=null;GOC=null;WIC=null;HVC=null;ARC=null;LAC=null;ANC=null;KIX=null;KBC=null;NPC=null;TOUB=null;KNOWN_R=null;KST_R=null;if(NC.clr)NC.clr()};
 {const PURE=/^(nrSo|tuSo|nrOnly|go|zuTap|nrML)\(|scSet\('rev'/;
  const ev=e=>{const t=e.target;if(!t||!t.closest)return;if((e.type==='input'||e.type==='change')&&t.closest('input.mi'))return;if(e.type==='click'){const h=t.closest('[onclick]');if(!h)return;const f=h.getAttribute('onclick')||'';if(PURE.test(f.trim()))return}bust()};
  for(const k of['input','change','click'])document.addEventListener(k,ev,true)}
