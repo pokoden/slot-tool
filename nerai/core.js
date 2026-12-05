@@ -158,7 +158,10 @@ function storeMembers(rows,set,store,date){const R=rows.filter(r=>r.s===store);i
  for(const r of R){if(r.d>target)continue;const g=groupOf(r.m,set);if(!best.has(g)||r.d>best.get(g))best.set(g,r.d)}
  if(!best.size)return null;const byT=new Map(),days=new Set();
  for(const r of R){const g=groupOf(r.m,set);if(best.get(g)!==r.d)continue;days.add(r.d);const t=String(r.t);const p=byT.get(t);if(!p||r.d>p.d)byT.set(t,r)}
- let mem=[...byT.values()];let maxB='0';for(const d of days)if(d>maxB)maxB=d;const virt=target>maxB;
+ let mem=[...byT.values()];let maxB='0';for(const d of days)if(d>maxB)maxB=d;
+ // 狙い一覧の台番の基準日は「店の最終取り込み日」：対象日が最終日以降の時は、最終日の行だけを台の並びにする（最終日にいないグループは一覧に出さない）。対象日が過去の計算（月分析など）は従来どおり機種ごとの最終履歴日を使う
+ if(target>=storeMax){const fm=new Map();for(const r of R)if(r.d===storeMax)fm.set(String(r.t),r);if(fm.size){mem=[...fm.values()];days.clear();days.add(storeMax);maxB=storeMax}}
+ const virt=target>maxB;
  if(virt){mem=mem.map(r=>Object.assign({},r,{d:target,g:0,bb:0,rb:0,virt:1}));const b=build(R.concat(mem),set);return{date:target,base:maxB,rows:mem,ranks:b.ranks[target]||{},virt:true,days}}
  return{date:target,base:maxB,rows:mem,ranks:null,virt:false,days}}
 function nextDay(rows,set,store,date){const R=rows.filter(r=>r.s===store);if(!R.length)return null;let L='0';for(const r of R)if(r.d>L)L=r.d;
