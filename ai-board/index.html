@@ -54,6 +54,7 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .wdetr>td{padding:0;border-bottom:none}
 .wdetr .wtable{margin:0}
 .wmark{color:#222;font-size:12px}
+.wreg .wmark{font-size:15px}
 .kvrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eee;font-size:15px}
 .kvrow .k{flex:0 0 88px;font-weight:bold}
 .kvrow .v{flex:1;word-break:break-all;font-family:ui-monospace,Menlo,monospace}
@@ -820,7 +821,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         }
         var defaultOpen=t.charAt(0)==='▼';
         var openR=(rkey in wdOpen)?wdOpen[rkey]:defaultOpen;
-        html+='<div class="wreg" data-wreg="'+esc(rkey)+'">'+renderBody(t)+' <span class="wmark">'+(openR?'\u25BE':'\u25B8')+'</span></div>'
+        html+='<div class="wreg" data-wreg="'+esc(rkey)+'"><span class="wmark">'+(openR?'\u25BE':'\u25B8')+'</span> '+renderBody(t.slice(1).trim())+'</div>'
           +'<div class="wregdet" style="display:'+(openR?'block':'none')+'">'+renderShareMd(inner.join('\n'),regName)+'</div>';
         i=j-1;
         continue;
