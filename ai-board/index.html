@@ -51,6 +51,9 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .wtable th,.wtable td{padding:3px 4px;text-align:left;border-bottom:1px solid #ddd;vertical-align:top}
 .wtable th{font-size:13px;color:#555}
 .wtable td:first-child{white-space:nowrap}
+.wtable tr.wsum td{font-weight:700;font-size:16px;border-bottom:2px solid #999}
+.wtable td.pos{color:#1f4fd8}
+.wtable td.neg{color:#e0283a}
 .wday>td{border-top:2px solid #999;white-space:nowrap}
 .whr{font-size:13px}
 .whr td{white-space:nowrap}
@@ -782,7 +785,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   }
   /* ----- 共有 ----- */
   var wdOpen={};
-  function renderShareMd(text,regCtx){
+  function renderShareMd(text,regCtx,secName){
     var lines=String(text||'').split('\n'),html='';
     var isDay=function(t){return /^\d{1,2}\/\d{1,2}\([日月火水木金土]\)/.test(t);};
     var isSched=function(t){return /^\d{1,2}\/\d{1,2}\([日月火水木金土]\)\u3000/.test(t);};
@@ -799,7 +802,20 @@ if(typeof document!=='undefined'&&document.getElementById){
       return [c1,c2,c3,c4,ww];
     };
     var wRowHtml=function(c){return '<td>'+renderBody(c[0])+'</td><td>'+renderBody(c[1])+'</td><td>'+renderBody(c[2])+'</td><td>'+renderBody(c[3])+'</td><td>'+renderBody(c[4])+'</td>';};
-    var curReg=regCtx||'',lastBlank=false;
+    var curReg=regCtx||'',lastBlank=false,lastHead='';
+    var zMoney=function(t){
+      var f=t.split('　');
+      if(f.length<2)return null;
+      if(!/^[+-]?[\d,]+円$/.test(f[f.length-1]))return null;
+      return f;
+    };
+    var zHeads=function(){
+      if(regCtx==='年間収支')return ['年','金額'];
+      if(lastHead==='■今月の計算')return ['項目','回数','金額'];
+      if(lastHead==='■返済関連')return ['項目','合計','残金'];
+      return null;
+    };
+    var zAmtCls=function(a){return a.charAt(0)==='+'?'pos':(a.charAt(0)==='-'?'neg':'');};
     for(var i=0;i<lines.length;i++){
       var t=lines[i].trim();
       if(!t){
@@ -823,7 +839,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         var defaultOpen=t.charAt(0)==='▼';
         var openR=(rkey in wdOpen)?wdOpen[rkey]:defaultOpen;
         html+='<div class="wreg" data-wreg="'+esc(rkey)+'"><span class="wmark">'+(openR?'\u25BE':'\u25B8')+'</span> '+renderBody(t.slice(1).trim())+'</div>'
-          +'<div class="wregdet" style="display:'+(openR?'block':'none')+'">'+renderShareMd(inner.join('\n'),regName)+'</div>';
+          +'<div class="wregdet" style="display:'+(openR?'block':'none')+'">'+renderShareMd(inner.join('\n'),regName,secName)+'</div>';
         i=j-1;
         continue;
       }
@@ -868,6 +884,28 @@ if(typeof document!=='undefined'&&document.getElementById){
           continue;
         }
       }
+      if(secName==='財産報告'&&t.charAt(0)==='■'){lastHead=t;html+='<div>'+renderBody(t)+'</div>';continue;}
+      if(secName==='財産報告'&&zMoney(t)){
+        var zrows=[],j=i;
+        while(j<lines.length){var zt=lines[j].trim();var zf=zMoney(zt);if(!zf)break;zrows.push(zf);j++;}
+        var zh=zHeads();
+        if(zh&&zrows.length){
+          var zhtml='<table class="wtable"><thead><tr>'+zh.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead><tbody>';
+          for(var zi=0;zi<zrows.length;zi++){
+            var zr=zrows[zi],zcls=(zr[0]==='合計'||zr[0]==='累計')?' class="wsum"':'';
+            zhtml+='<tr'+zcls+'>';
+            for(var zc=0;zc<zh.length;zc++){
+              var zv=zr[zc]||'';
+              var ac=/^[+-][\d,]+円$/.test(zv)?zAmtCls(zv):'';
+              zhtml+='<td'+(ac?' class="'+ac+'"':'')+'>'+renderBody(zv)+'</td>';
+            }
+            zhtml+='</tr>';
+          }
+          html+=zhtml+'</tbody></table>';
+          i=j-1;
+          continue;
+        }
+      }
       html+='<div>'+renderBody(t)+'</div>';
     }
     return html;
@@ -900,7 +938,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         else if(seen[head]!==hh){badge='<span class="newbadge">NEW</span>';}
       }
       html+='<button class="sub-h" data-sec="'+esc(key)+'">'+(open?'▼ ':'▶ ')+esc(head)+badge+'</button>'
-        +'<div class="sec-b" data-secbody="'+esc(key)+'" style="display:'+(open?'block':'none')+'">'+renderShareMd(sub)+'</div>';
+        +'<div class="sec-b" data-secbody="'+esc(key)+'" style="display:'+(open?'block':'none')+'">'+renderShareMd(sub,null,head)+'</div>';
     }
     return html;
   }
