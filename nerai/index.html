@@ -643,6 +643,8 @@ let ANC=null,anKeep=false;
 function anaCalc(sl,from,to,B){const key=[an.ax,from,to,JSON.stringify(B),S.rows.length,sl.join(',')].join('~');if(ANC&&ANC.key===key&&ANC.r===S.rows)return ANC.v;
  const set=setObj(),ranks=allRanks(),base=NC.stdBase(S.rows,set,to);const v={};for(const s of sl)v[s]=NC.analysisFor(S.rows,set,ranks,s,an.ax,from,to,B,base);ANC={key,r:S.rows,v};return v}
 const stLab=k=>NC.stName(k);
+// 前回系（前回日末尾・前回同日・前回曜日）の状態順キーかどうか。台分析・狙いページでは表示しない（2026-12-06、幸輔の指示。計算は変えず表示だけ）
+const isPrevK=k=>['matsu','dou','you'].includes(String(k||'').split('~')[0].split('_')[0]);
 // 分析の自動○はボーダーの線
 function bordEff(){const B=Object.assign({},bord());delete B.by;for(const k of['g','rb','gs']){B[k]=Object.assign({},B[k]);delete B[k].idx;delete B[k].tki}const o=npObj();B.allL={tk:[],hy:lnUse(o.anAllHy)};B.axL={tk:[],hy:lnUse(o.anAxHy)};return B}
 const anaRe=()=>{anaPage()};
@@ -688,7 +690,7 @@ function anaPage(){const R=S.rows,set=setObj();const B=bordEff();
  const blocks=[];
  for(const s of sl){const vv=an.val==='all'?null:String(an.val);
   for(const g of groups.slice().sort((a,b)=>gS(s,a,b))){if(an.g&&g!==an.g)continue;const o=AN[s].get(g);if(!o)continue;const lt=LT.get(s+'|'+g)||new Set();
-   const T=o.taiL.filter(u=>lt.has(String(u.k))&&(vv==null||u.v===vv));const X=o.stL.filter(u=>vv==null||u.v===vv);
+   const T=o.taiL.filter(u=>lt.has(String(u.k))&&(vv==null||u.v===vv));const X=o.stL.filter(u=>(vv==null||u.v===vv)&&!isPrevK(u.k));
    if(!T.length&&!X.length)continue;
    for(const u of T){u.isT=true}for(const u of X){u.isT=false}
    let A=T.concat(X);for(const u of A){const man=MK[[s,g,an.ax,u.v,u.k].join('|')];u.on=man==null?!!u.auto:!!man}
@@ -862,7 +864,7 @@ function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.m
  const sel=(id,Lx,v)=>`<select onchange="nr.${id}=this.value;nerPage()">${Lx.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
 
  // ---- 並べ方と順位：いま選んでいる範囲（店舗・機種・日）の中の全候補で決める ----
- const T=[];for(const u of units)for(const x of u.T)if(!nr.g||x.g===nr.g)T.push(Object.assign({date:u.date,virt:u.virt},x));
+ const T=[];for(const u of units)for(const x of u.T)if(!nr.g||x.g===nr.g){if(x.kind==='s'&&isPrevK(x.k))continue;T.push(Object.assign({date:u.date,virt:u.virt},x))}
  const SK=NC.RANK_KEYS;const rk=x=>!!x.mark&&x.mark!=='×';
  // 同じ点数（ぴったり同じ）は、店舗→台番の小さい順
  const cmpT=(a,b)=>b.score-a.score||(b.tti??-1)-(a.tti??-1)||a.s.localeCompare(b.s,'ja')||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):String(a.seat==null?'':a.seat).localeCompare(String(b.seat==null?'':b.seat),'ja',{numeric:true})||a.g.localeCompare(b.g,'ja')||NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1);
