@@ -477,7 +477,7 @@ function rankT(T){const rk=x=>!!x.mark&&x.mark!=='×';
  const NF=NPV();T.sort((a,b)=>(rk(b)-rk(a))||cmpT(a,b));const R=new Map(),seen=new Set();let nn=0;const c2={},c3={};let d0=0;const e2={},e3={};
  const lim=(i,c,x)=>{if(x.auto)return i!==2||x.alim.k==null||c<=x.alim.k;const l=NF['nr'+i];if(l!=null&&c>l)return false;const p=NF['nrp'+i];if(p!=null&&x.n3&&c>Math.max(1,Math.ceil(x.n3[i]*p/100)))return false;return true};
  for(const x of T){x.r3=null;if(!rk(x))continue;if(x.auto&&x.alim.dv!=null&&!((x.asdv??0)>=x.alim.dv))continue;if(x.seat!=null&&seen.has(x.s+'|'+x.seat))continue;const k3=x.s+'|'+x.g;const a0=nn+1,a1=(c2[x.s]||0)+1,a2=(c3[k3]||0)+1;
-  if(!lim(0,a0,x)||!lim(1,a1,x)||!lim(2,a2,x))continue;if(x.seat!=null)seen.add(x.s+'|'+x.seat);nn=a0;c2[x.s]=a1;c3[k3]=a2;if(x.nx)continue;d0++;e2[x.s]=(e2[x.s]||0)+1;e3[k3]=(e3[k3]||0)+1;x.r3=[d0,e2[x.s],e3[k3]];x.p3=[a0,a1,a2];R.set(x,d0)}
+  if(!lim(0,a0,x)||!lim(1,a1,x)||!lim(2,a2,x))continue;if(x.seat!=null)seen.add(x.s+'|'+x.seat);nn=a0;c2[x.s]=a1;c3[k3]=a2;if(x.nx)continue;d0++;e2[x.s]=(e2[x.s]||0)+1;if(!(x.kind==='s'&&isPrevK(x.k)))e3[k3]=(e3[k3]||0)+1;x.r3=[d0,e2[x.s],e3[k3]||0];x.p3=[a0,a1,a2];R.set(x,d0)}
  return R}
 
 function unitsAll(d,stores,R,set,man){if(NRG.nrc!==NRC)NRG={nrc:NRC,m:{}};const AU=!man&&autoOn();const KD=d+(AU?'|A':'')+'|'+stores.join(',')+'|sm';if(NRG.m[KD])return NRG.m[KD];const out=[];
@@ -1355,7 +1355,7 @@ const mkBox=t=>t?esc(t):'';
 const MJC=['#00E5FF','#FFFF00','#FF4FD8','#39FF14','#FF9F1A','#B266FF','#7FDBFF','#FF3B3B','#C0C0C0',''];
 const RM0=[{t:'★',c:'#FF4FD8'},{t:'◎',c:'#00E5FF'},{t:'○',c:'#FFFF00'},{t:'△',c:''},{t:'▲',c:''}];
 const rmL=()=>Array.isArray(npObj().rm)?npObj().rm:RM0;
-const rmOf=x=>{if(!inR(x)||!x.r3)return null;return rmL()[(x.p3||x.r3)[2]-1]||null};
+const rmOf=x=>{if(!inR(x)||!x.r3)return null;return rmL()[x.r3[2]-1]||null};
 const mjOf=x=>{const m=rmOf(x);return m?String(m.t||'').trim():null};
 const mjBg=x=>{const m=rmOf(x);return m&&m.c?m.c:''};
 const swH=(cur,fn)=>MJC.map(c=>`<span onclick="${fn}('${c}')" style="display:inline-block;width:20px;height:20px;margin:3px;border-radius:4px;vertical-align:middle;background:${c||'#fff'};border:1px solid #888;box-sizing:border-box;${(cur||'')===c?'outline:3px solid #000;outline-offset:2px':''}"></span>`).join('');
