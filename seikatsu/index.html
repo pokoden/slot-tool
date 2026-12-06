@@ -421,12 +421,18 @@ function doImport(){const txt=$('imp').value;const lines=txt.split(/\r?\n/).filt
  const ms=Object.keys(out).sort();if(ms.length&&ms[0]<(D.set.fixedFrom||CUR)){}
  save();$('impRes').textContent=ok+'件 取り込み'+(bad?' / '+bad+'行 読めず':'')+(ms.length?'（'+ymLabel(ms[0])+'〜'+ymLabel(ms[ms.length-1])+'）':'');setTimeout(render,1200)}
 // 設定
-function vSet(){const s=D.set,F=fuyoInfo();
+function vSet(){const s=D.set,F=fuyoInfo(),LI=loanInfo();
  const inp=(v,on,w)=>`<input inputmode="numeric" class="num" style="width:${w||130}px" value="${v??''}" onchange="${on}">`;
  return`<div class="card"><h2>トークン</h2><input type="password" value="${tok()?'********':''}" placeholder="github_pat_..." onchange="if(this.value&&!/^\\*+$/.test(this.value)){LS.set('v2_token',this.value.trim());boot()}"><div style="margin-top:6px;font-weight:700">${tok()?'設定済み':'未設定'}</div><div style="margin-top:8px">${R166.bkHtml('seikatsu')}</div></div>
  ${fxCard()}
  <div class="card"><h2>固定費<button class="btn sub" style="padding:5px 10px;font-size:13px" onclick="D.fixed.push({id:uid(),i1:'生活費',i2:'生活固定費',i3:'',exp:0});save();render()">＋</button></h2>
  <table>${D.fixed.map((f,i)=>`<tr><td class="l"><input value="${esc(f.i3)}" onchange="D.fixed[${i}].i3=this.value;save()"></td><td>${inp(f.exp,`D.fixed[${i}].exp=+this.value||0;save()`,100)}</td><td><button class="btn del" style="padding:4px 8px" onclick="D.fixed.splice(${i},1);save();render()">×</button></td></tr>`).join('')}</table></div>
+ <div class="card"><h2>返済計画<button class="btn sub" style="padding:5px 10px;font-size:13px" onclick="D.set.loan.items.push(['',0]);save();render()">＋</button></h2>
+ <table>${D.set.loan.items.map((it,i)=>`<tr><td class="l"><input value="${esc(it[0])}" onchange="D.set.loan.items[${i}][0]=this.value;save()"></td><td>${inp(it[1],`D.set.loan.items[${i}][1]=+this.value||0;save()`,100)}</td><td><button class="btn del" style="padding:4px 8px" onclick="D.set.loan.items.splice(${i},1);save();render()">×</button></td></tr>`).join('')}</table>
+ <div class="row"><span>回数</span>${inp(D.set.loan.n,"D.set.loan.n=+this.value||0;save()",100)}</div>
+ <div class="row"><span>月々</span>${inp(D.set.loan.monthly,"D.set.loan.monthly=+this.value||0;save()",100)}</div>
+ <div class="row"><span>開始</span><input value="${esc(D.set.loan.start)}" placeholder="2026-10" style="width:130px" onchange="D.set.loan.start=this.value;save()"></div>
+ <div style="margin-top:6px">元値 ${yen(D.set.loan.items.reduce((a,it)=>a+(+it[1]||0),0))}・合計 ${yen(LI.total)}・支払済 ${LI.paid}回・残り ${LI.left}回・残金 ${yen(LI.rem)}</div></div>
  <div class="card"><h2>給料</h2>
  <div class="row"><span>GS時給</span>${inp(s.rate,"D.set.rate=+this.value||0;save()")}</div>
  <div class="row"><span>GS標準時間</span>${inp(s.stdH,"D.set.stdH=+this.value||0;save()")}</div>
