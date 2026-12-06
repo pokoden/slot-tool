@@ -48,6 +48,8 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .bubble h4{margin:8px 0 4px;font-size:14px}
 .wdet{margin:2px 0 8px 14px;color:#222;font-size:14px;line-height:1.7}
 .wtable{width:100%;border-collapse:collapse;font-size:14px;margin:2px 0 8px}
+.wtable.jt{font-size:12px}
+.wtable.jt th{font-size:12px}
 .wtable th,.wtable td{padding:3px 4px;text-align:left;border-bottom:1px solid #ddd;vertical-align:top}
 .wtable th{font-size:13px;color:#555}
 .wtable td:first-child{white-space:nowrap}
@@ -816,6 +818,21 @@ if(typeof document!=='undefined'&&document.getElementById){
       if(lastHead==='■返済関連')return ['項目','合計','残金'];
       return null;
     };
+    var lastBig='';
+    var zJit=function(t){
+      var f=t.split('　');
+      if(f.length!==5)return null;
+      if(!/^[+-][\d,]+円$/.test(f[1]))return null;
+      if(!/^(?:\d+\.\d+%|[+-]\d+\.\d+)$/.test(f[2]))return null;
+      if(!/^[\d,]+回転$/.test(f[3]))return null;
+      if(['🟦','🟨','🟥','⬛'].indexOf(f[4])<0)return null;
+      return f;
+    };
+    var jHeads=function(){
+      var c1=(lastHead==='■機種のみの成績')?'機種':'店舗機種';
+      var c3=(lastBig==='パチンコ')?'ボーダー+-':'機械割';
+      return [c1,'合計収支',c3,'回転数','判定'];
+    };
     var zAmtCls=function(a){return a.charAt(0)==='+'?'pos':(a.charAt(0)==='-'?'neg':'');};
     for(var i=0;i<lines.length;i++){
       var t=lines[i].trim();
@@ -886,6 +903,9 @@ if(typeof document!=='undefined'&&document.getElementById){
         }
       }
       if(secName==='財産報告'&&t.charAt(0)==='■'){lastHead=t;html+='<div>'+renderBody(t)+'</div>';continue;}
+      if(secName==='実績報告'&&t.charAt(0)==='■'){lastHead=t;html+='<div style="font-size:16px;font-weight:700">'+renderBody(t)+'</div>';continue;}
+      if(secName==='実績報告'&&(t.indexOf('🎰')===0||t.indexOf('🔘')===0)){lastBig=(t.indexOf('🎰')===0)?'スロット':'パチンコ';html+='<div style="font-size:20px;font-weight:700">'+renderBody(t)+'</div>';continue;}
+      if(secName==='実績報告'&&(t.indexOf('評価対象')===0||t.indexOf('評価外')===0)){html+='<div style="font-size:13px;font-weight:700">'+renderBody(t)+'</div>';continue;}
       if(secName==='財産報告'&&zMoney(t)){
         var zrows=[],j=i;
         while(j<lines.length){var zt=lines[j].trim();var zf=zMoney(zt);if(!zf)break;zrows.push(zf);j++;}
@@ -907,6 +927,27 @@ if(typeof document!=='undefined'&&document.getElementById){
           continue;
         }
       }
+      if(secName==='実績報告'&&zJit(t)){
+        var jrows=[],j=i;
+        while(j<lines.length){var jt=lines[j].trim();var jf=zJit(jt);if(!jf)break;jrows.push(jf);j++;}
+        var jh=jHeads();
+        if(jh&&jrows.length){
+          var jhtml='<table class="wtable jt"><thead><tr>'+jh.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead><tbody>';
+          for(var ji=0;ji<jrows.length;ji++){
+            var jr=jrows[ji];
+            jhtml+='<tr>';
+            for(var jc=0;jc<jh.length;jc++){
+              var jv=jr[jc]||'';
+              var jac=(jc===1&&/^[+-][\d,]+円$/.test(jv))?zAmtCls(jv):'';
+              jhtml+='<td'+(jac?' class="'+jac+'"':'')+'>'+renderBody(jv)+'</td>';
+            }
+            jhtml+='</tr>';
+          }
+          html+=jhtml+'</tbody></table>';
+          i=j-1;
+          continue;
+        }
+      }
       html+='<div>'+renderBody(t)+'</div>';
     }
     return html;
@@ -916,7 +957,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       return '<div class="kvrow"><span class="k">'+esc(r.k)+'</span><span class="v">'+esc(r.v)+'</span><button class="cpbtn" data-copy="'+esc(r.v)+'">コピー</button></div>';
     }).join('');
   }
-  var REPORT_SUBS=['スケジュール・天気予報','立回り報告','イベント報告','財産報告'];
+  var REPORT_SUBS=['スケジュール・天気予報','実績報告','イベント報告','財産報告'];
   var subHashNow={};
   function subHashOf(s){var h=5381;for(var i=0;i<s.length;i++){h=((h<<5)+h+s.charCodeAt(i))|0;}return 'h'+(h>>>0);}
   function seenSubsMap(){try{return JSON.parse(localStorage.getItem('kbSeenSubs')||'{}');}catch(e){return{};}}
