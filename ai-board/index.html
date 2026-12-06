@@ -806,11 +806,12 @@ if(typeof document!=='undefined'&&document.getElementById){
     var zMoney=function(t){
       var f=t.split('　');
       if(f.length<2)return null;
-      if(!/^[+-]?[\d,]+円$/.test(f[f.length-1]))return null;
+      if(!/^(?:[+-]?|約)[\d,]+(?:円(?:\/月)?|歳)$/.test(f[f.length-1]))return null;
       return f;
     };
     var zHeads=function(){
       if(regCtx==='年間収支')return ['年','金額'];
+      if(regCtx==='生涯目安')return ['項目','金額'];
       if(lastHead==='■今月の計算')return ['項目','回数','金額'];
       if(lastHead==='■返済関連')return ['項目','合計','残金'];
       return null;
