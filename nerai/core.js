@@ -176,11 +176,9 @@ const dev=(x,st)=>x==null||!st||!st.n?null:Math.round(st.sd>0?P.devM+P.devS*(x-s
 const dowC=new Map();const dowF=d=>{let v=dowC.get(d);if(v==null){v=dow(d);dowC.set(d,v)}return v};
 const segOf=(d,type)=>type==='matsu'?+d.slice(8)%10:type==='hi'?+d.slice(8):type==='you'?dowF(d):'all';
 const has=v=>v!==''&&v!=null&&!isNaN(+v);
-// 分析の軸（日末尾・日・曜日）。状態順は前日〜6日間＋その軸の「前回」だけ、回転と合算の悪い順だけ
+// 分析の軸（日末尾・日・曜日）。状態順は前日〜6日間だけ、回転と合算の悪い順だけ（前回系＝前回日末尾・前回同日・前回曜日は2026-12-07に廃止）
 const AXES=['matsu','hi','you','all'];
-const AXWIN={matsu:'matsu',hi:'dou',you:'you'};
-// 前日〜6日間はどの区分も。前回〇〇はその区分だけ、全は前回日末尾・前回同日・前回曜日ぜんぶ
-const stKeys=ax=>['zen','d2','d3','d6'].concat(ax==='all'?['matsu','dou','you']:AXWIN[ax]?[AXWIN[ax]]:[]).flatMap(w=>['g','gs'].map(m=>w+'_'+m+'_w'));
+const stKeys=ax=>['zen','d2','d3','d6'].flatMap(w=>['g','gs'].map(m=>w+'_'+m+'_w'));
 // 標準指数の母集団：登録初日〜期間の最終日の全データ（1台1日を1件）
 // 全履歴でRB（BB）の合計が0の機種。その指数は出さない（50にしない）
 let ZC=new WeakMap();function zeroOf(rows,set){const sig=JSON.stringify(set.groups||{});let z=ZC.get(rows);if(z&&z.sig===sig)return z;const T=new Map();for(const r of rows){const g=groupOf(r.m,set);let a=T.get(g);if(!a)T.set(g,a={bb:0,rb:0,n:0});a.bb+=+r.bb||0;a.rb+=+r.rb||0;a.n++}
@@ -331,6 +329,6 @@ function neraiList(rows,set,base,ranks,o){const cfg=o.cfg,B=o.border||{},M=o.mar
    tg.push(Object.assign({},b,{seg,code,sub,prev:pv,mark:mk,pts:PT(mk,code),score:PT(mk,code)+sub/P.subDiv,mlabel:a.map(x=>x.kind==='t'?'台番':x.label).join('、'),parts:a,mlist:a.map(x=>({l:x.kind==='t'?'台番':x.label,sc:x.score,k:x.kind})).sort((p,q)=>q.sc-p.sc),merged:a.length}))}}
  out.sort((a,b)=>b.score-a.score||String(a.t).localeCompare(String(b.t),'ja',{numeric:true}));out.forEach((x,i)=>x.rank=i+1);out.targets=tg;return out}
 function storeHas(rows,store,d){return storeRows(rows,store).some(r=>r.d===d)}
-const api={setOk,okOf,idx,zeroOf,skOrd,clr:()=>{KC=new WeakMap();ZC=new WeakMap();SM=new WeakMap();PBC=new WeakMap();AFM=new WeakMap();OKC=new WeakMap();HOK=new WeakMap();calC.clear()},setP,PDEF,getP:()=>P,mKey,FIX_ALIAS,prevStd,rowIdx,stdBaseAt,PREV_BORDER,MARKS,baseOf,storeHas,stName,round4,calDays,SEGS,AXES,AXWIN,stKeys,DEF_CFG,comboMark,neraiList,stat,dev,segOf,stdBase,analyzeStore,finalize,analysisFor,judge,has,winIdx,winPicks,winSum,dow,addDay,storeMembers,nextDay,WIN,MET,RANK_KEYS,RANK_LABEL,DEF_GROUPS,DEF_ALIAS,normDate,normStore,normMachine,parseText,grokHead,matchStore,matchMachine,merge,typeOf,groupOf,den,build,monthFiles,rowsFromFile,fmtP,nz};
+const api={setOk,okOf,idx,zeroOf,skOrd,clr:()=>{KC=new WeakMap();ZC=new WeakMap();SM=new WeakMap();PBC=new WeakMap();AFM=new WeakMap();OKC=new WeakMap();HOK=new WeakMap();calC.clear()},setP,PDEF,getP:()=>P,mKey,FIX_ALIAS,prevStd,rowIdx,stdBaseAt,PREV_BORDER,MARKS,baseOf,storeHas,stName,round4,calDays,SEGS,AXES,stKeys,DEF_CFG,comboMark,neraiList,stat,dev,segOf,stdBase,analyzeStore,finalize,analysisFor,judge,has,winIdx,winPicks,winSum,dow,addDay,storeMembers,nextDay,WIN,MET,RANK_KEYS,RANK_LABEL,DEF_GROUPS,DEF_ALIAS,normDate,normStore,normMachine,parseText,grokHead,matchStore,matchMachine,merge,typeOf,groupOf,den,build,monthFiles,rowsFromFile,fmtP,nz};
 if(typeof module!=='undefined')module.exports=api;else root.NC=api;
 })(this);

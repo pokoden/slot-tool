@@ -148,7 +148,7 @@ document.addEventListener('focusin',ev=>{const e=ev.target;if(!isN(e))return;fe=
 document.addEventListener('click',ev=>{const e=ev.target;if(e!==fe||Date.now()-ft>500)return;fe=null;toEnd(e)},true);
 let se=null;document.addEventListener('focusin',ev=>{if(isN(ev.target))se=ev.target},true);document.addEventListener('selectionchange',()=>{const e=se;if(!e||document.activeElement!==e||Date.now()-ft>500)return;se=null;toEnd(e)})})();
 </script>
-<script src="core.js?v=108"></script><script src="auto.js?v=105"></script>
+<script src="core.js?v=109"></script><script src="auto.js?v=105"></script>
 <script src="layouts.js?v=1"></script>
 <script src="check.js?v=2"></script>
 <script>
@@ -477,7 +477,7 @@ function rankT(T){const rk=x=>!!x.mark&&x.mark!=='×';
  const NF=NPV();T.sort((a,b)=>(rk(b)-rk(a))||cmpT(a,b));const R=new Map(),seen=new Set();let nn=0;const c2={},c3={};let d0=0;const e2={},e3={};
  const lim=(i,c,x)=>{if(x.auto)return i!==2||x.alim.k==null||c<=x.alim.k;const l=NF['nr'+i];if(l!=null&&c>l)return false;const p=NF['nrp'+i];if(p!=null&&x.n3&&c>Math.max(1,Math.ceil(x.n3[i]*p/100)))return false;return true};
  for(const x of T){x.r3=null;if(!rk(x))continue;if(x.auto&&x.alim.dv!=null&&!((x.asdv??0)>=x.alim.dv))continue;if(x.seat!=null&&seen.has(x.s+'|'+x.seat))continue;const k3=x.s+'|'+x.g;const a0=nn+1,a1=(c2[x.s]||0)+1,a2=(c3[k3]||0)+1;
-  if(!lim(0,a0,x)||!lim(1,a1,x)||!lim(2,a2,x))continue;if(x.seat!=null)seen.add(x.s+'|'+x.seat);nn=a0;c2[x.s]=a1;c3[k3]=a2;if(x.nx)continue;d0++;e2[x.s]=(e2[x.s]||0)+1;if(!(x.kind==='s'&&isPrevK(x.k)))e3[k3]=(e3[k3]||0)+1;x.r3=[d0,e2[x.s],e3[k3]||0];x.p3=[a0,a1,a2];R.set(x,d0)}
+  if(!lim(0,a0,x)||!lim(1,a1,x)||!lim(2,a2,x))continue;if(x.seat!=null)seen.add(x.s+'|'+x.seat);nn=a0;c2[x.s]=a1;c3[k3]=a2;if(x.nx)continue;d0++;e2[x.s]=(e2[x.s]||0)+1;e3[k3]=(e3[k3]||0)+1;x.r3=[d0,e2[x.s],e3[k3]||0];x.p3=[a0,a1,a2];R.set(x,d0)}
  return R}
 
 function unitsAll(d,stores,R,set,man){if(NRG.nrc!==NRC)NRG={nrc:NRC,m:{}};const AU=!man&&autoOn();const KD=d+(AU?'|A':'')+'|'+stores.join(',')+'|sm';if(NRG.m[KD])return NRG.m[KD];const out=[];
@@ -643,8 +643,6 @@ let ANC=null,anKeep=false;
 function anaCalc(sl,from,to,B){const key=[an.ax,from,to,JSON.stringify(B),S.rows.length,sl.join(',')].join('~');if(ANC&&ANC.key===key&&ANC.r===S.rows)return ANC.v;
  const set=setObj(),ranks=allRanks(),base=NC.stdBase(S.rows,set,to);const v={};for(const s of sl)v[s]=NC.analysisFor(S.rows,set,ranks,s,an.ax,from,to,B,base);ANC={key,r:S.rows,v};return v}
 const stLab=k=>NC.stName(k);
-// 前回系（前回日末尾・前回同日・前回曜日）の状態順キーかどうか。台分析・狙いページでは表示しない（2026-12-06、幸輔の指示。計算は変えず表示だけ）
-const isPrevK=k=>['matsu','dou','you'].includes(String(k||'').split('~')[0].split('_')[0]);
 // 分析の自動○はボーダーの線
 function bordEff(){const B=Object.assign({},bord());delete B.by;for(const k of['g','rb','gs']){B[k]=Object.assign({},B[k]);delete B[k].idx;delete B[k].tki}const o=npObj();B.allL={tk:[],hy:lnUse(o.anAllHy)};B.axL={tk:[],hy:lnUse(o.anAxHy)};return B}
 const anaRe=()=>{anaPage()};
@@ -690,7 +688,7 @@ function anaPage(){const R=S.rows,set=setObj();const B=bordEff();
  const blocks=[];
  for(const s of sl){const vv=an.val==='all'?null:String(an.val);
   for(const g of groups.slice().sort((a,b)=>gS(s,a,b))){if(an.g&&g!==an.g)continue;const o=AN[s].get(g);if(!o)continue;const lt=LT.get(s+'|'+g)||new Set();
-   const T=o.taiL.filter(u=>lt.has(String(u.k))&&(vv==null||u.v===vv));const X=o.stL.filter(u=>(vv==null||u.v===vv)&&!isPrevK(u.k));
+   const T=o.taiL.filter(u=>lt.has(String(u.k))&&(vv==null||u.v===vv));const X=o.stL.filter(u=>(vv==null||u.v===vv));
    if(!T.length&&!X.length)continue;
    for(const u of T){u.isT=true}for(const u of X){u.isT=false}
    let A=T.concat(X);for(const u of A){const man=MK[[s,g,an.ax,u.v,u.k].join('|')];u.on=man==null?!!u.auto:!!man}
@@ -796,19 +794,15 @@ const ceRows=()=>{const bad=new Set(ceL());const cells=k=>CE_ORD.map((_,i)=>`<td
 window.ceToggle=k=>{if(k==='000')return;const o=npObj();const L=ceL();const i=L.indexOf(k);if(i>=0)L.splice(i,1);else L.push(k);o.ce=L;anDirty=true;NRC={};NRG={nrc:null,m:{}};autoSave();npPage()};
 function nrEval(L,store,date,from,to){const cfg=nerCfg();const MU=cfg.mul;
  // 総合点数＝台分析×3区分（日末尾・日・曜日）の標準・総合指数の合計÷3。○の区分だけ倍率。件数不足・指数なしは0（リストには残す）
- // 前回日末尾／前回同日／前回曜日の状態順は、構造上無い軸を空白にして、指数がある軸だけ平均する
- // ↑は指数点数（x.ix）。○の点数（x.opt）＝○が付いた区分の「○の点数」の合計（前回系はその系の軸だけ）。総合点数（x.score）＝○の点数＋指数点数。狙い順はこの総合点数の順
+ // ↑は指数点数（x.ix）。○の点数（x.opt）＝○が付いた区分の「○の点数」の合計。総合点数（x.score）＝○の点数＋指数点数。狙い順はこの総合点数の順
  const RA=bordEff().ratio;const okN=(rt,v)=>rt===''||rt==null||!isFinite(+rt)||(v||0)*100+1e-9>=+rt;
- // 前回系キー先頭 → 構造上指数が出る軸（全＋その系）。他軸は全台空白なので点数にも full にも入れない
- const PREV_AX={matsu:['matsu'],dou:['hi'],you:['you']};
  const one=x=>{const ev={};let sc=0,ttS=0,ttN=0,miss=0,anyO=false;
-  const win=(x.kind==='s'&&x.k)?String(x.k).split('~')[0].split('_')[0]:'';
-  const exp=PREV_AX[win]||null;const axes=exp||SEGS3;
+  const axes=SEGS3;
   for(const sg of SEGS3){const ao=!!(x.seg[sg]&&x.seg[sg].o);ev[sg]=ao?'a':'x';if(ao)anyO=true}
   for(const sg of axes){const ao=!!(x.seg[sg]&&x.seg[sg].o);const u=x.seg[sg]&&x.seg[sg].u;
    if(u&&u.tt!=null&&okN(RA,u.ratio)){sc+=u.tt*(ao?(+MU.a[sg]||1):1);ttS+=u.tt;ttN++}else miss++}
   let op=0;for(const sg of axes)if(x.seg[sg]&&x.seg[sg].o)op+=(+(MU.p||{})[sg]||0);
-  x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=exp?(ttN?sc/ttN:0):sc/3;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;
+  x.drop=false;x.ev=ev;x.miss=miss;x.tti=ttN?ttS/ttN:null;x.ix=sc/3;x.opt=op;x.score=x.opt+x.ix;x.full=ttN===axes.length;
   const pvX=cfg.prevX!==false&&x.prev;x.mark=!pvX&&anyO?'○':''};
  const ban=x=>nxHas(x.g)||ceHas(x.ev);
  for(const x of L){one(x);if(ban(x))x.mark=''}L.dropT=new Set();const T=(L.targets||[]).map(x=>{one(x);return ban(x)?Object.assign({},x,{nx:1,mark:''}):x});for(const x of T){if(x.parts){for(const p of x.parts){one(p);if(ban(p)){p.nx=1;p.mark=''}}x.mlist=x.parts.map(p=>({l:p.kind==='t'?'台番':p.label,sc:p.score,k:p.kind})).sort((p,q)=>q.sc-p.sc)}}L.targets=T;
@@ -864,7 +858,7 @@ function listPage(mode){const R=S.rows,set=setObj();const stores=[...new Set(R.m
  const sel=(id,Lx,v)=>`<select onchange="nr.${id}=this.value;nerPage()">${Lx.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
 
  // ---- 並べ方と順位：いま選んでいる範囲（店舗・機種・日）の中の全候補で決める ----
- const T=[];for(const u of units)for(const x of u.T)if(!nr.g||x.g===nr.g){if(x.kind==='s'&&isPrevK(x.k))continue;T.push(Object.assign({date:u.date,virt:u.virt},x))}
+ const T=[];for(const u of units)for(const x of u.T)if(!nr.g||x.g===nr.g){T.push(Object.assign({date:u.date,virt:u.virt},x))}
  const SK=NC.RANK_KEYS;const rk=x=>!!x.mark&&x.mark!=='×';
  // 同じ点数（ぴったり同じ）は、店舗→台番の小さい順
  const cmpT=(a,b)=>b.score-a.score||(b.tti??-1)-(a.tti??-1)||a.s.localeCompare(b.s,'ja')||(a.kind===b.kind?(a.kind==='t'?String(a.t).localeCompare(String(b.t),'ja',{numeric:true}):String(a.seat==null?'':a.seat).localeCompare(String(b.seat==null?'':b.seat),'ja',{numeric:true})||a.g.localeCompare(b.g,'ja')||NC.skOrd(a.k)-NC.skOrd(b.k)):a.kind==='t'?-1:1);
