@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- r315 -->
+<!-- r316 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -984,7 +984,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     }
     return html;
   }
-  var SEC_ORDER=['情報','知識','力取得','アプリ一覧','鍵・パスワード','共有メモ','受け渡し'];
+  var SEC_ORDER=['情報','知識','アプリ一覧','鍵・パスワード','共有メモ','受け渡し'];
   var SEC_ICON={'定期報告':'📋'};
   function isOpen(key,def){return (key in secOpen)?secOpen[key]:def;}
   function secWrap(key,title,inner,def,badge){
@@ -1231,8 +1231,8 @@ if(typeof document!=='undefined'&&document.getElementById){
     for(var ti=0;ti<ltas.length;ti++)autoGrowTa(ltas[ti]);
   }
   function loadSecTimes(){
-    if(!getTok())return;
-    apiGetJson('share-sections.json',null).then(function(r){
+    if(!getTok())return Promise.resolve();
+    return apiGetJson('share-sections.json',null).then(function(r){
       try{secTimes=JSON.parse(b64ToUtf8(r.json.content))||{};secTimesSha=r.json.sha;}catch(e){secTimes={};}
       if(tab==='share')renderShare();
     }).catch(function(){secTimes={};});
@@ -1249,16 +1249,45 @@ if(typeof document!=='undefined'&&document.getElementById){
     parseSections(newText||'').forEach(function(x){
       if(oldMap[x.title]!==x.body){secTimes[x.title]=now;changed=true;}
     });
-    if(changed)return putSecTimes();
+    var hmap=secTimes.__h||{},hChanged=false;
+    parseSections(newText||'').forEach(function(x){var hh=subHashOf(x.body);if(hmap[x.title]!==hh){hmap[x.title]=hh;hChanged=true;}});
+    if(hChanged)secTimes.__h=hmap;
+    if(changed||hChanged)return putSecTimes();
     return Promise.resolve();
+  }
+  function fetchShareCommitTime(){
+    return fetch('https://api.github.com/repos/pokoden/slot-data/commits?path=ai-board/share.md&per_page=1',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok()}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(j&&j[0]&&j[0].commit&&j[0].commit.committer&&j[0].commit.committer.date){
+        var parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(j[0].commit.committer.date));
+        var o={};parts.forEach(function(p){o[p.type]=p.value;});
+        return o.year+'-'+o.month+'-'+o.day+' '+o.hour+':'+o.minute;
+      }
+      return null;
+    }).catch(function(){return null;});
+  }
+  function syncSecTimesFromGit(){
+    if(!shareText)return;
+    var cur={};parseSections(shareText).forEach(function(x){cur[x.title]=subHashOf(x.body);});
+    var stored=secTimes.__h||null;
+    if(!stored){secTimes.__h=cur;putSecTimes();return;}
+    var changedTitles=[];
+    Object.keys(cur).forEach(function(t){if(stored[t]!==cur[t])changedTitles.push(t);});
+    if(!changedTitles.length)return;
+    fetchShareCommitTime().then(function(ct){
+      var n=jstNow();var stamp=ct||(n.ymd+' '+n.hm);
+      changedTitles.forEach(function(t){secTimes[t]=stamp;});
+      secTimes.__h=cur;
+      putSecTimes().then(function(){if(tab==='share')renderShare();});
+    });
   }
   function loadShareFrame(){
     if(!getTok())return;
-    loadSecTimes();loadLists();loadGiji();
+    var pt=loadSecTimes();loadLists();loadGiji();
     apiGetJson('share.md',null).then(function(r){
       shareText=b64ToUtf8(r.json.content);
       shareSha=r.json.sha;
       if(tab==='share')renderShare();
+      if(pt&&pt.then)pt.then(function(){syncSecTimesFromGit();});
     }).catch(function(e){
       if(e.code===404){shareText='';shareSha=null;}
       if(tab==='share')renderShare();
