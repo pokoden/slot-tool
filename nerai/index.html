@@ -1151,7 +1151,7 @@ function kenRunTou(){const date=curDate(),R=S.rows,set=setObj();const nn=v=>v===
 let KBC=null;function kenBase(){if(!KBC||KBC.r!==S.rows){let hi='0';for(const r of S.rows)if(r.d>hi)hi=r.d;KBC={r:S.rows,b:NC.stdBase(S.rows,setObj(),hi)}}return KBC.b}
 const todayS=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const knMon=(t,n)=>{const[y,m,d]=t.split('-').map(Number);const x=new Date(Date.UTC(y,m-1-n,d));return x.toISOString().slice(0,10)};
-const kenPer=()=>{const t=todayS();return{1:[NC.addDay(t,-1),NC.addDay(t,-1)],2:[NC.addDay(t,-2),NC.addDay(t,-1)],3:[NC.addDay(t,-3),NC.addDay(t,-1)],6:[NC.addDay(t,-6),NC.addDay(t,-1)],m1:[knMon(t,1),NC.addDay(t,-1)],m2:[knMon(t,2),NC.addDay(t,-1)],m3:[knMon(t,3),NC.addDay(t,-1)],m6:[knMon(t,6),NC.addDay(t,-1)],tm:[t.slice(0,8)+'01',t]}};
+const kenPer=()=>{const t=todayS();const fm=t.slice(0,8)+'01';return{1:[NC.addDay(t,-1),NC.addDay(t,-1)],2:[NC.addDay(t,-2),NC.addDay(t,-1)],3:[NC.addDay(t,-3),NC.addDay(t,-1)],6:[NC.addDay(t,-6),NC.addDay(t,-1)],m1:[knMon(t,1),NC.addDay(t,-1)],m2:[knMon(t,2),NC.addDay(t,-1)],m3:[knMon(t,3),NC.addDay(t,-1)],m6:[knMon(t,6),NC.addDay(t,-1)],c1:[knMon(fm,1),NC.addDay(fm,-1)],c2:[knMon(fm,2),NC.addDay(fm,-1)],c3:[knMon(fm,3),NC.addDay(fm,-1)],c6:[knMon(fm,6),NC.addDay(fm,-1)],tm:[fm,t]}};
 // 月のカレンダー（タップした日だけを検索）
 function kenCal(){return calX('kn')}
 const CALO={kn:()=>kn,kb:()=>kb},CALR={kn:()=>kenPage(),kb:()=>kbPage()};
@@ -1169,7 +1169,7 @@ function kenPage(){LS.set('nr_kn',kn);const R=S.rows,set=setObj();const stores=[
  const num=(id,ph,w=70)=>`<input inputmode="decimal" type="text" step="any" value="${esc(kn[id])}" placeholder="${ph}" style="width:${w}px" onchange="kn.${id}=this.value;kenRes()">`;
  const txt=(id,ph,w=140)=>`<input value="${esc(kn[id])}" placeholder="${ph}" style="width:${w}px" onchange="kn.${id}=this.value;kenRes()">`;
  const per=kenPer();
- const pb=`<button class="${kn.tou?'on':''}" onclick="knTou()">当日</button>`+[[1,'前日'],[2,'2日間'],[3,'3日間'],[6,'6日間'],['m1','1ヶ月間'],['m2','2ヶ月間'],['m3','3ヶ月間'],['m6','6ヶ月間'],['tm','今月']].map(([n,t])=>`<button class="${!kn.tou&&kn.from===per[n][0]&&kn.to===per[n][1]?'on':''}" onclick="knPer('${n}')">${t}</button>`).join('');
+ const pb=`<button class="${kn.tou?'on':''}" onclick="knTou()">当日</button>`+[[1,'前日'],[2,'2日間'],[3,'3日間'],[6,'6日間'],['m1','直近1ヶ月'],['m2','直近2ヶ月'],['m3','直近3ヶ月'],['m6','直近6ヶ月'],['c1','1ヶ月'],['c2','2ヶ月'],['c3','3ヶ月'],['c6','6ヶ月'],['tm','今月']].map(([n,t])=>`<button class="${!kn.tou&&kn.from===per[n][0]&&kn.to===per[n][1]?'on':''}" onclick="knPer('${n}')">${t}</button>`).join('');
  $('main').innerHTML=`<div class="card"><h2>🔎 データ検索 <span style="flex:1"></span><button class="b sub" style="margin:0;padding:6px 10px;font-size:13px" onclick="knReset()">条件をリセット</button></h2>
 <p class="note">店舗</p>${chip('st',stores.map(s=>[s,stShort(s)]))}<div class="chips"><button class="${kn.sa?'on':''}" onclick="kn.sa=kn.sa?0:1;kenPage()">全店舗合算</button></div>
 <div class="row">${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),kn.g)}${sel('ty',[['','ノーマル・AT'],['N','ノーマル'],['AT','AT']],kn.ty)}</div>
@@ -1288,7 +1288,7 @@ function kbPage(){LS.set('nr_kb',kb);const R=S.rows,set=setObj();const stores=[.
  const num=(id,ph,w=70)=>`<input inputmode="decimal" type="text" value="${esc(kb[id])}" placeholder="${ph}" style="width:${w}px" onchange="kb.${id}=this.value;kbRes()">`;
  const txt=(id,ph,w=140)=>`<input value="${esc(kb[id])}" placeholder="${ph}" style="width:${w}px" onchange="kb.${id}=this.value;kbRes()">`;
  const per=kenPer();
- const pb=[[1,'前日'],[2,'2日間'],[3,'3日間'],[6,'6日間'],['m1','1ヶ月間'],['m2','2ヶ月間'],['m3','3ヶ月間'],['m6','6ヶ月間'],['tm','今月']].map(([n,t])=>`<button class="${kb.from===per[n][0]&&kb.to===per[n][1]?'on':''}" onclick="kbPer('${n}')">${t}</button>`).join('');
+ const pb=[[1,'前日'],[2,'2日間'],[3,'3日間'],[6,'6日間'],['m1','直近1ヶ月'],['m2','直近2ヶ月'],['m3','直近3ヶ月'],['m6','直近6ヶ月'],['c1','1ヶ月'],['c2','2ヶ月'],['c3','3ヶ月'],['c6','6ヶ月'],['tm','今月']].map(([n,t])=>`<button class="${kb.from===per[n][0]&&kb.to===per[n][1]?'on':''}" onclick="kbPer('${n}')">${t}</button>`).join('');
  $('main').innerHTML=`<div class="card"><h2>📊 項目別集計 <span style="flex:1"></span><button class="b sub" style="margin:0;padding:6px 10px;font-size:13px" onclick="kbReset()">条件をリセット</button></h2>
 <p class="note">店舗</p>${chip('st',stores.map(s=>[s,stShort(s)]))}
 <div class="row">${sel('g',[['','すべての機種']].concat(groups.slice().sort(gOrd()).map(g=>[g,mShort(g)])),kb.g)}${sel('ty',[['','ノーマル・AT'],['N','ノーマル'],['AT','AT']],kb.ty)}</div>
