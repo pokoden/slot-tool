@@ -56,6 +56,13 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .wtable td:first-child{white-space:nowrap}
 .wtable tr.wsum td{font-weight:700;font-size:16px;border-bottom:2px solid #999}
 .wtable td.pos{color:#1f4fd8}
+.kvbox{max-width:560px;margin:12px auto;padding:12px}
+.kvbox input{width:70%;padding:8px;font-size:16px}
+.kvbox button{padding:8px 14px;font-size:15px;margin-left:6px}
+.kvrow{border-bottom:1px solid #ddd;padding:8px 0}
+.kvname{font-weight:700;font-size:14px;color:#555}
+.kvval{font-size:16px;word-break:break-all;padding-top:2px}
+.kverr{color:#e0283a}
 .wtable td.neg{color:#e0283a}
 .wday>td{border-top:2px solid #999;white-space:nowrap}
 .whr{font-size:13px}
@@ -173,6 +180,7 @@ pre.stxt{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-siz
   <nav>
     <button id="tabChat" class="on">会話</button>
     <button id="tabShare">共有</button>
+    <button id="tabKey">キー</button>
   </nav>
 </header>
 <main id="view"></main>
@@ -1350,23 +1358,61 @@ if(typeof document!=='undefined'&&document.getElementById){
     chunk+=(after?'\n\n':'\n');
     commitShareText(before+chunk+after);
   }
+  /* ----- キーの金庫 ----- */
+  var vaultItems=null; /* 解いた中身はこのページを開いている間だけ持つ。合言葉も中身も保存しない */
+  function renderKey(){
+    var v=$('view');
+    if(vaultItems){
+      var rows=vaultItems.split('\n').filter(function(l){return l.trim();}).map(function(l){
+        var i=l.indexOf('｜');
+        var name=i>=0?l.slice(0,i):l, val=i>=0?l.slice(i+1):'';
+        return '<div class="kvrow"><div class="kvname">'+esc(name)+'</div><div class="kvval">'+esc(val)+'</div></div>';
+      }).join('');
+      v.innerHTML='<div class="kvbox"><h2>キー</h2>'+rows+'<p><button id="keyLock">閉じる</button></p></div>';
+    }else{
+      v.innerHTML='<div class="kvbox"><h2>キー</h2><p>合言葉を入れると中身が見られます。合言葉は保存されません。</p><input type="password" id="keyPw" autocomplete="off" placeholder="合言葉"><button id="keyUnlock">開く</button><p id="keyErr" class="kverr"></p></div>';
+      var inp=$('keyPw');
+      if(inp){inp.focus();inp.addEventListener('keydown',function(e){if(e.key==='Enter')unlockKey();});}
+    }
+  }
+  function unlockKey(){
+    var inp=$('keyPw');if(!inp)return;
+    var pw=inp.value,err=$('keyErr');
+    apiGetJson('key-vault.enc',null).then(function(r){
+      var d=JSON.parse(b64ToUtf8(r.json.content));
+      var enc=new TextEncoder();
+      return crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']).then(function(base){
+        return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64ToBytes(d.salt),iterations:d.iter,hash:d.hash||'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+      }).then(function(key){
+        return crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(d.iv)},key,b64ToBytes(d.ct));
+      }).then(function(pt){
+        vaultItems=new TextDecoder('utf-8').decode(pt);
+        renderKey();
+      });
+    }).catch(function(e){if(err)err.textContent='開けませんでした。合言葉を確認してください。';});
+  }
   /* ----- タブ ----- */
   function setTab(t){
     tab=t;
     $('view').classList.toggle('sharemode',t==='share');
     $('tabChat').className=t==='chat'?'on':'';
     $('tabShare').className=t==='share'?'on':'';
+    $('tabKey').className=t==='key'?'on':'';
     renderBar('');
     if(t!=='chat'){newCount=0;}
     showBadge();
     if(t==='chat'){renderChat(false);if(firstLoaded)positionInitial();else{loadBoard();loadReads();}loadTalk();}
     else if(t==='share'){renderShare();loadShareFrame();}
+    else if(t==='key'){renderKey();}
   }
   /* ----- イベント ----- */
   document.addEventListener('click',function(ev){
     var el=ev.target;
     if(el.id==='tabChat')setTab('chat');
     else if(el.id==='tabShare')setTab('share');
+    else if(el.id==='tabKey')setTab('key');
+    else if(el.id==='keyUnlock')unlockKey();
+    else if(el.id==='keyLock'){vaultItems=null;renderKey();}
     else if(el.id==='newBadge'){if(renderDeferred){renderDeferred=false;renderChat(true);}var vv=$('view');vv.scrollTop=vv.scrollHeight;newCount=0;showBadge();}
     else if(el.id==='attachBtn'){var fi=$('fileIn');if(fi)fi.click();}
     else if(el.id==='gAdd')addGiji();
