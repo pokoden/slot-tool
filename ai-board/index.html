@@ -59,6 +59,7 @@ nav button.on{font-weight:bold;border-bottom-color:#06C755}
 .kvbox{max-width:560px;margin:12px auto;padding:12px}
 .kvbox input{width:70%;padding:8px;font-size:16px}
 .kvbox button{padding:8px 14px;font-size:15px;margin-left:6px}
+.kvbox textarea{width:100%;min-height:220px;padding:8px;font-size:15px;box-sizing:border-box}
 .kvrow{border-bottom:1px solid #ddd;padding:8px 0}
 .kvname{font-weight:700;font-size:14px;color:#555}
 .kvval{font-size:16px;word-break:break-all;padding-top:2px}
@@ -1441,37 +1442,60 @@ if(typeof document!=='undefined'&&document.getElementById){
     else commitShareText(before+chunk+after);
   }
   /* ----- キーの金庫 ----- */
-  var vaultItems=null; /* 解いた中身はこのページを開いている間だけ持つ。合言葉も中身も保存しない */
+  var vaultItems=null,vaultPw=null,vaultSha=null,vaultMeta=null,vaultEditing=false; /* 解いた中身と合言葉はこのページを開いている間だけ持つ。保存しない */
   function renderKey(){
     var v=$('view');
-    if(vaultItems){
+    if(vaultItems!==null&&vaultEditing){
+      v.innerHTML='<div class="kvbox"><h2>キー</h2><p>1行に1つ「名前｜中身」の形で書いてね。保存すると同じ合言葉で暗号化し直します。</p><textarea id="keyText">'+esc(vaultItems)+'</textarea><p><button id="keySave">保存する</button><button id="keyCancel">やめる</button></p><p id="keyErr" class="kverr"></p></div>';
+    }else if(vaultItems!==null){
       var rows=vaultItems.split('\n').filter(function(l){return l.trim();}).map(function(l){
         var i=l.indexOf('｜');
         var name=i>=0?l.slice(0,i):l, val=i>=0?l.slice(i+1):'';
         return '<div class="kvrow"><div class="kvname">'+esc(name)+'</div><div class="kvval">'+esc(val)+'</div></div>';
       }).join('');
-      v.innerHTML='<div class="kvbox"><h2>キー</h2>'+rows+'<p><button id="keyLock">閉じる</button></p></div>';
+      v.innerHTML='<div class="kvbox"><h2>キー</h2>'+rows+'<p><button id="keyEdit">編集</button><button id="keyLock">閉じる</button></p><p id="keyErr" class="kverr"></p></div>';
     }else{
       v.innerHTML='<div class="kvbox"><h2>キー</h2><p>合言葉を入れると中身が見られます。合言葉は保存されません。</p><input type="password" id="keyPw" autocomplete="off" placeholder="合言葉"><button id="keyUnlock">開く</button><p id="keyErr" class="kverr"></p></div>';
       var inp=$('keyPw');
       if(inp){inp.focus();inp.addEventListener('keydown',function(e){if(e.key==='Enter')unlockKey();});}
     }
   }
+  function vaultKey(pw,meta,usage){
+    var enc=new TextEncoder();
+    return crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']).then(function(base){
+      return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64ToBytes(meta.salt),iterations:meta.iter,hash:meta.hash||'SHA-256'},base,{name:'AES-GCM',length:256},false,[usage]);
+    });
+  }
   function unlockKey(){
     var inp=$('keyPw');if(!inp)return;
     var pw=inp.value,err=$('keyErr');
     apiGetJson('key-vault.enc',null).then(function(r){
       var d=JSON.parse(b64ToUtf8(r.json.content));
-      var enc=new TextEncoder();
-      return crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']).then(function(base){
-        return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64ToBytes(d.salt),iterations:d.iter,hash:d.hash||'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
-      }).then(function(key){
+      return vaultKey(pw,d,'decrypt').then(function(key){
         return crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(d.iv)},key,b64ToBytes(d.ct));
       }).then(function(pt){
         vaultItems=new TextDecoder('utf-8').decode(pt);
+        vaultPw=pw;vaultSha=r.json.sha;vaultMeta={salt:d.salt,iter:d.iter,hash:d.hash||'SHA-256'};vaultEditing=false;
         renderKey();
       });
     }).catch(function(e){if(err)err.textContent='開けませんでした。合言葉を確認してください。';});
+  }
+  function saveKey(){
+    var ta=$('keyText'),err=$('keyErr');if(!ta||vaultPw===null||!vaultMeta)return;
+    var text=ta.value;
+    if(err)err.textContent='保存しています…';
+    vaultKey(vaultPw,vaultMeta,'encrypt').then(function(key){
+      var iv=crypto.getRandomValues(new Uint8Array(12));
+      return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(text)).then(function(ct){
+        var d={salt:vaultMeta.salt,iter:vaultMeta.iter,hash:vaultMeta.hash,iv:bytesToB64(iv),ct:bytesToB64(new Uint8Array(ct))};
+        return apiPut('key-vault.enc',JSON.stringify(d)+'\n',vaultSha,'キー金庫を更新');
+      });
+    }).then(function(){
+      vaultItems=text;vaultEditing=false;
+      return apiGetJson('key-vault.enc',null).then(function(r){if(r&&r.json)vaultSha=r.json.sha;}).catch(function(){});
+    }).then(function(){renderKey();}).catch(function(e){
+      if(err)err.textContent='保存できませんでした。開き直してから、もう一度試してください。';
+    });
   }
   /* ----- タブ ----- */
   function setTab(t){
@@ -1494,7 +1518,10 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.id==='tabShare')setTab('share');
     else if(el.id==='tabKey')setTab('key');
     else if(el.id==='keyUnlock')unlockKey();
-    else if(el.id==='keyLock'){vaultItems=null;renderKey();}
+    else if(el.id==='keyLock'){vaultItems=null;vaultPw=null;vaultSha=null;vaultMeta=null;vaultEditing=false;renderKey();}
+    else if(el.id==='keyEdit'){vaultEditing=true;renderKey();}
+    else if(el.id==='keyCancel'){vaultEditing=false;renderKey();}
+    else if(el.id==='keySave')saveKey();
     else if(el.id==='newBadge'){if(renderDeferred){renderDeferred=false;renderChat(true);}var vv=$('view');vv.scrollTop=vv.scrollHeight;newCount=0;showBadge();}
     else if(el.id==='attachBtn'){var fi=$('fileIn');if(fi)fi.click();}
     else if(el.id==='gAdd')addGiji();
