@@ -788,7 +788,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         +'<option value="grok">Grok</option>'
         +'<option value="muse">結</option>'
         +'</select>';
-      var markHtml=(sk0==='muse'||sk0==='grokbot')?'<button class="small" id="markReadBtn">既読にする</button>':'';      var kindHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="kindSel"><option value="work">業務連絡</option><option value="for">幸輔へ</option></select>':'';var toHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="toSel"><option value="">宛先なし</option><option value="secretary">梓へ</option><option value="Muse">結へ</option><option value="kosuke">幸輔へ</option><option value="both">2人へ</option></select>':'';bar.innerHTML='<div class="row srow">'+senderHtml+destHtml+markHtml+kindHtml+toHtml+' <button class="small" id="attachBtn">添付</button><input type="file" id="fileIn" accept="image/*,video/*,audio/*,.pdf,.txt,.csv,.md,.json,.xlsx,.xls,.xlsm,.doc,.docx,.ppt,.pptx,.zip" style="display:none"><span class="upst" id="upSt"></span></div>'
+      var markHtml=(sk0==='muse'||sk0==='grokbot')?'<button class="small" id="markReadBtn">既読にする</button>':'';      var kindHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="kindSel"><option value="work">業務連絡</option><option value="for">幸輔へ</option></select>':'';var toHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="toSel"><option value="">宛先なし</option><option value="secretary">梓へ</option><option value="Muse">結へ</option><option value="kosuke">幸輔へ</option><option value="both">2人へ</option></select>':'';bar.innerHTML='<div class="row srow">'+senderHtml+destHtml+markHtml+kindHtml+toHtml+' <button class="small" id="attachBtn">添付</button><input type="file" id="fileIn" multiple accept="image/*,video/*,audio/*,.pdf,.txt,.csv,.md,.json,.xlsx,.xls,.xlsm,.doc,.docx,.ppt,.pptx,.zip" style="display:none"><span class="upst" id="upSt"></span></div>'
         +'<div class="row"><textarea id="ta" rows="2"></textarea><button class="pri" id="sendBtn">送信</button></div>';
       var sel=$('senderSel');if(sel)sel.value=getSenderKey();
       var dsel=$('destSel');if(dsel)dsel.value=getDest();
@@ -1595,7 +1595,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   document.addEventListener('change',function(ev){
     if(ev.target&&ev.target.id==='senderSel'){setSenderKey(ev.target.value);var taEl=$('ta');var keep=taEl?taEl.value:'';renderBar('');var taEl2=$('ta');if(taEl2)taEl2.value=keep;}
     if(ev.target&&ev.target.id==='destSel')setDest(ev.target.value);
-    if(ev.target&&ev.target.id==='fileIn'){var f=ev.target.files&&ev.target.files[0];ev.target.value='';if(f)uploadFile(f);}
+    if(ev.target&&ev.target.id==='fileIn'){var fs=ev.target.files?Array.prototype.slice.call(ev.target.files):[];ev.target.value='';if(fs.length)uploadFiles(fs);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-litem')){var li2=ev.target.getAttribute('data-litem').split('|');saveListText(li2[0],li2[1],ev.target.value);}
   });
   document.addEventListener('keydown',function(ev){
@@ -1671,14 +1671,14 @@ if(typeof document!=='undefined'&&document.getElementById){
   var MAX_UP=20*1024*1024;
   function setUpSt(t){var e=$('upSt');if(e)e.textContent=t||'';}
   function uploadFile(file){
-    if(file.size>MAX_UP){setUpSt('20MBまでにしてね（'+(file.size/1048576).toFixed(1)+'MB）');alert('ファイルが大きすぎます（'+(file.size/1048576).toFixed(1)+'MB）。20MBまでにしてね。');return;}
+    if(file.size>MAX_UP){setUpSt('20MBまでにしてね（'+(file.size/1048576).toFixed(1)+'MB）');alert('ファイルが大きすぎます（'+(file.size/1048576).toFixed(1)+'MB）。20MBまでにしてね。');return Promise.resolve(false);}
     var n=jstNow();
     var em=String(file.name||'').match(/\.([A-Za-z0-9]{1,5})$/);
     var ext=em?em[1].toLowerCase():((file.type||'').split('/')[1]||'bin').replace(/[^a-z0-9]/g,'').slice(0,5)||'bin';
     var path='ai-board/files/'+n.ymd.slice(0,7)+'/'+n.ymd.replace(/-/g,'')+'-'+n.hm.replace(':','')+'-'+Math.random().toString(36).slice(2,7)+'.'+ext;
     setUpSt('アップ中…');
     var btn=$('attachBtn');if(btn)btn.disabled=true;
-    new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(fr.result);};fr.onerror=rej;fr.readAsArrayBuffer(file);})
+    return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(fr.result);};fr.onerror=rej;fr.readAsArrayBuffer(file);})
     .then(function(buf){
       return fetch(API_ROOT+path,{method:'PUT',cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok(),'Content-Type':'application/json'},body:JSON.stringify({message:'添付を追加',content:bytesToB64(new Uint8Array(buf))})});
     }).then(function(res){
@@ -1688,9 +1688,18 @@ if(typeof document!=='undefined'&&document.getElementById){
       var md=(isImg?'!':'')+'['+label+']('+GH_BLOB+path+')';
       var ta=$('ta');
       if(ta){ta.value=(ta.value&&!/\n$/.test(ta.value)?ta.value+'\n':ta.value)+md+'\n';}
-      setUpSt('添付OK。送信で投稿に付くよ');
-    }).catch(function(){setUpSt('アップできなかった。もう一度試してね');})
-    .then(function(){var b=$('attachBtn');if(b)b.disabled=false;});
+      setUpSt('添付OK。送信で投稿に付くよ');return true;
+    }).catch(function(){setUpSt('アップできなかった。もう一度試してね');return false;})
+    .then(function(r){var b=$('attachBtn');if(b)b.disabled=false;return r;});
+  }
+  function uploadFiles(files){
+    var i=0,ok=0,ng=0;
+    function next(){
+      if(i>=files.length){setUpSt('添付OK '+ok+'枚'+(ng?'（失敗 '+ng+'枚）':'')+'。送信で投稿に付くよ');var b=$('attachBtn');if(b)b.disabled=false;return;}
+      setUpSt('アップ中 '+(i+1)+'/'+files.length);
+      uploadFile(files[i]).then(function(r){if(r)ok++;else ng++;i++;next();});
+    }
+    next();
   }
   function openGhFile(path,name){
     ghBlobUrl(path).then(function(u){
