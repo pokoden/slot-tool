@@ -349,15 +349,22 @@ function openMP(w){const v=w==='cal'?calYM:monYM;const end=addM(CUR,24);let o=''
 function goMP(w,ym){if(w==='cal')calYM=ym;else monYM=ym;closeSheet();render()}
 
 // 扶養
-function fuyoInfo(){const y=TODAY.getFullYear(),mo=TODAY.getMonth()+1;let earned=0,plan=0;for(const[d,r]of Object.entries(D.sched)){if(!d.startsWith(y+'-'))continue;let p=isS(r.t)?(+r.pay||0):0;for(const x of xs(d))if(isS(x.t))p+=+x.pay||0;if(d.slice(0,7)<=y+'-'+String(mo).padStart(2,'0'))earned+=p;else plan+=p}
- const lim=+D.set.fuyo||0,left=lim-earned,autoM=12-mo+1,months=+D.set.fuyoMonths>0?+D.set.fuyoMonths:autoM,per=Math.max(0,Math.floor(left/months)),hours=D.set.rate?Math.floor(per/D.set.rate):0,proj=earned+plan;return{y,lim,earned,plan,left,months,autoM,per,hours,proj}}
+function gsPayMonth(ym){let p=0;for(const[d,r]of Object.entries(D.sched)){if(!d.startsWith(ym+'-'))continue;if(isS(r.t))p+=+r.pay||0;for(const x of xs(d))if(isS(x.t))p+=+x.pay||0}return p}
+function salaryPayment(ym){const L=(D.ledger[ym]||[]).filter(x=>x.i2==='給料収入');if(L.length)return L.reduce((a,x)=>a+(+x.inc||0)-(+x.exp||0),0);return gsPayMonth(addM(ym,-1))}
+function salaryYear(y){let t=0;for(let m=1;m<=12;m++)t+=salaryPayment(y+'-'+pad(m));return t}
+function fuyoInfo(){const cy=TODAY.getFullYear();const y=TD>cy+'-12-10'?cy+1:cy;const earned=salaryYear(y),confirmed=salaryYear(y-1);
+ let months=0;for(let m=1;m<=12;m++)if(y+'-'+pad(m)+'-10'>TD)months++;
+ const lim=+D.set.fuyo||0,left=lim-earned,per=months?Math.max(0,Math.floor(left/months)):0,hours=D.set.rate?Math.floor(per/D.set.rate):0;
+ return{y,lim,earned,left,months,per,hours,confirmed,confirmedYear:y-1}}
 function fuyoBlock(F){return`<h2 style="margin-top:14px">${F.y}年 扶養</h2>
+ <div style="font-size:12px;color:#5b6b8c;margin:-6px 0 4px">お金が入った月で数えています</div>
  <div class="row"><span>上限</span><input inputmode="numeric" class="num" style="width:130px" value="${D.set.fuyo??''}" onchange="D.set.fuyo=+this.value||0;save();render()"></div>
- <div class="row"><span>今年のGS給料</span><b>${yen(F.earned)}</b></div>
+ <div class="row"><span>${F.y}年のGS給料</span><b>${yen(F.earned)}</b></div>
  <div class="row"><span>上限まで残り</span><b class="${F.left<0?'neg':''}">${yen(F.left)}</b></div>
- <div class="row"><span>残り月数</span><input inputmode="numeric" class="num" style="width:90px" value="${F.months}" onchange="const v=+this.value;D.set.fuyoMonths=v>0&&v!==fuyoInfo().autoM?v:null;save();render()"></div>
+ <div class="row"><span>残り月数</span><b>${F.months}か月</b></div>
  <div class="row"><span>1ヶ月あたり</span><b>${yen(F.per)}</b></div>
- <div class="row"><span>1ヶ月あたり時間</span><b>${F.hours}時間</b></div>`}
+ <div class="row"><span>1ヶ月あたり時間</span><b>${F.hours}時間</b></div>
+ <div class="row"><span>${F.confirmedYear}年 確定</span><b>${yen(F.confirmed)}</b></div>`}
 // 集計・一覧表
 let LF={pOn:false,pFrom:'',pTo:'',i1:'',i2:'',i3:'',...LS.get('sk2_lf',{})};delete LF.from;delete LF.to;
 let aggMode=LS.get('sk2_aggmode','month');
