@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- r317 -->
+<!-- r318 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -135,6 +135,7 @@ pre.stxt{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-siz
 @keyframes pop{0%{opacity:0;transform:translateY(22px) scale(.9)}70%{opacity:1;transform:translateY(-3px) scale(1.02)}100%{opacity:1;transform:none}}
 .delbtn{margin-left:8px;padding:1px 8px;font-size:12px;border-radius:999px;background:#fff;color:#222;border:1px solid #ccc;vertical-align:1px}
 #newBadge{position:fixed;left:50%;transform:translateX(-50%);bottom:140px;background:#06C755;color:#fff;border:none;font-weight:bold;padding:6px 16px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3);display:none;z-index:20}
+.lcard{border-top:1px solid #eee;padding:10px 0}.lcard:first-child{border-top:none}.ltitle{font-weight:700;font-size:16px;line-height:1.45}.lnext{margin-top:3px}.lmeta{color:#666;font-size:13px;margin-top:3px}.lactions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.lactions button{padding:5px 10px;font-size:13px}.ledit{margin-top:8px}.ledit label{display:block;font-size:13px;color:#555;margin:7px 0 2px}.ledit input,.ledit textarea,.ledit select{width:100%;box-sizing:border-box;font-size:16px;padding:7px 8px;border:1px solid #ccc;border-radius:8px;font-family:inherit;color:#222;background:#fff}.ledit textarea{min-height:72px;resize:vertical}.lempty{color:#666;padding:6px 0}.countbadge{display:inline-block;background:#d92d20;color:#fff;border-radius:999px;padding:0 8px;margin-left:6px;font-size:13px;vertical-align:1px}
 .lrow{display:flex;gap:5px;align-items:center;padding:6px 0;border-top:1px solid #eee}
 .lrow .no{flex:0 0 16px;font-weight:bold;text-align:right;font-size:14px}
 .lrow input{flex:1;min-width:0;font-size:16px;padding:6px 8px;border:1px solid #ccc;border-radius:8px;font-family:inherit;color:#222}
@@ -1097,22 +1098,80 @@ if(typeof document!=='undefined'&&document.getElementById){
     }).join('')+shelfHtml();
   }
   /* ----- リスト（lists.json） ----- */
-  var LISTS=[['gidai','議題'],['ryosho','幸輔さん確認待ち'],['horyu','保留'],['routine','ルーティン']];
+  var LISTS=[['ryosho','⬛ 幸輔さん確認待ち'],['gidai','議題'],['horyu','保留'],['routine','ルーティン']];
   function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
   function autoGrowTa(el){if(!el)return;el.style.height='auto';el.style.height=Math.min(el.scrollHeight+2,220)+'px';}
+  function itemTitle(it){
+    if(it.title)return it.title;
+    var t=String(it.text||'').trim();
+    var m=t.match(/^[^。\n]{1,48}/);
+    return m?m[0]:'（題名なし）';
+  }
+  function itemDue(it){
+    if(it.due)return it.due;
+    var m=String(it.text||'').match(/やる日\s*(\d{1,2})\/(\d{1,2})(?:\s*(\d{1,2}:\d{2}))?/g);
+    if(!m||!m.length)return '';
+    var last=m[m.length-1].match(/(\d{1,2})\/(\d{1,2})(?:\s*(\d{1,2}:\d{2}))?/);
+    var y=jstNow().ymd.slice(0,4);
+    return y+'-'+('0'+last[1]).slice(-2)+'-'+('0'+last[2]).slice(-2)+(last[3]?' '+last[3]:'');
+  }
+  function itemDetail(it){
+    if(it.detail)return it.detail;
+    var t=String(it.text||'').trim();
+    return t&&t!==itemTitle(it)?t:'';
+  }
+  function activeItems(key){return ((lists&&lists[key])||[]).filter(function(it){return !it.done;});}
+  function derivedItems(kind){
+    var today=jstNow().ymd,out=[];
+    ['gidai','horyu'].forEach(function(key){
+      activeItems(key).forEach(function(it){
+        var due=itemDue(it),date=due?due.slice(0,10):'';
+        var stopped=date&&date<today||/判断待ち|材料待ち|止まっている/.test(it.status||'');
+        if(kind==='today'&&date&&date<=today)out.push({key:key,it:it});
+        if(kind==='stopped'&&stopped)out.push({key:key,it:it});
+      });
+    });
+    return out;
+  }
+  function listCardHtml(key,it,isSaved,showActions){
+    var title=itemTitle(it),due=itemDue(it),detail=itemDetail(it);
+    var owner=it.owner||WHO[it.by]||'';
+    var meta=[];
+    if(owner)meta.push('担当：'+owner);
+    if(due)meta.push('期限：'+due);
+    if(it.status)meta.push('状態：'+it.status);
+    var h='<div class="lcard"><div class="ltitle">'+(it.by?iconHtml(it.by)+' ':'')+esc(title)+'</div>';
+    if(it.next)h+='<div class="lnext">次：'+esc(it.next)+'</div>';
+    if(meta.length)h+='<div class="lmeta">'+esc(meta.join('　'))+'</div>';
+    if(showActions){
+      h+='<details class="ledit"'+(isSaved?'':' open')+'><summary>経緯・編集</summary>'
+        +'<label>題名</label><input data-lfield="'+key+'|'+esc(it.id)+'|title" value="'+esc(title==='（題名なし）'?'':title)+'">'
+        +'<label>担当</label><input data-lfield="'+key+'|'+esc(it.id)+'|owner" value="'+esc(owner)+'">'
+        +'<label>次の一手</label><input data-lfield="'+key+'|'+esc(it.id)+'|next" value="'+esc(it.next||'')+'">'
+        +'<label>期限（例：2026-12-23 07:35）</label><input data-lfield="'+key+'|'+esc(it.id)+'|due" value="'+esc(due)+'">'
+        +'<label>状態</label><select data-lfield="'+key+'|'+esc(it.id)+'|status">'
+        +['','進行中','判断待ち','材料待ち','止まっている'].map(function(v){return '<option value="'+v+'"'+((it.status||'')===v?' selected':'')+'>'+(v||'なし')+'</option>';}).join('')
+        +'</select><label>経緯</label><textarea data-lfield="'+key+'|'+esc(it.id)+'|detail">'+esc(detail)+'</textarea></details>';
+      h+='<div class="lactions">'
+        +(key==='ryosho'&&isSaved?'<button data-reply="'+esc(it.id)+'">返信</button>':'')
+        +(key==='horyu'&&isSaved&&activeItems('horyu').length>1?'<button data-mv="'+esc(it.id)+'|-1">▲</button><button data-mv="'+esc(it.id)+'|1">▼</button>':'')
+        +(key!=='routine'?'<button data-done="'+key+'|'+esc(it.id)+'">完了</button>':'')
+        +'</div>';
+    }else if(detail){
+      h+='<details class="ledit"><summary>経緯</summary><div>'+esc(detail)+'</div></details>';
+    }
+    return h+'</div>';
+  }
+  function derivedHtml(kind){
+    if(!lists)return '読み込み中…';
+    var rows=derivedItems(kind);
+    if(!rows.length)return '<div class="lempty">なし</div>';
+    return rows.map(function(x){return listCardHtml(x.key,x.it,true,false);}).join('');
+  }
   function listHtml(key){
-    var items=((lists&&lists[key])||[]).concat(localBlank[key]);
-    var saved=(lists&&lists[key])||[];
-    var rows=items.length?items:[{id:'',by:'',text:''}];
-    var h=rows.map(function(it,i){
-      var isSaved=saved.indexOf(it)>=0;
-      var field='<textarea rows="1" data-litem="'+key+'|'+esc(it.id)+'" enterkeyhint="done">'+esc(it.text)+'</textarea>';
-      return '<div class="lrow"><span class="no">'+(i+1)+'</span>'+(it.by?iconHtml(it.by):'<span class="ric none"></span>')+(it.by2?'<span class="rarrow">→</span>'+iconHtml(it.by2):'')
-        +field
-        +(key==='ryosho'&&isSaved&&it.text?'<button data-reply="'+esc(it.id)+'">返信</button>':'')
-        +(key==='horyu'&&isSaved&&saved.length>1?'<button data-mv="'+esc(it.id)+'|-1">▲</button><button data-mv="'+esc(it.id)+'|1">▼</button>':'')
-        +((key!=='routine'&&(it.id||it.text))?'<button data-done="'+key+'|'+esc(it.id)+'">完了</button>':'')+'</div>';
-    }).join('');
+    var saved=activeItems(key);
+    var items=saved.concat(localBlank[key]);
+    var h=items.length?items.map(function(it){return listCardHtml(key,it,saved.indexOf(it)>=0,true);}).join(''):'<div class="lempty">なし</div>';
     return h+'<div style="margin-top:6px"><button class="small" data-add="'+key+'">追加</button></div><div class="lerr" id="lerr_'+key+'"></div>';
   }
   function listErr(key,msg){var e=$('lerr_'+key);if(e)e.textContent=msg||'';}
@@ -1164,6 +1223,30 @@ if(typeof document!=='undefined'&&document.getElementById){
       }).catch(function(){listErr(key,'保存できなかった。もう一度試してね');});
     });
   }
+  function saveListField(key,id,field,value){
+    var by=getSenderKey(),li=findIn(localBlank[key],id);
+    if(li>=0){
+      localBlank[key][li][field]=value;
+      if(field!=='title'||!value.trim())return;
+      var draft=localBlank[key][li];
+      chainOp(function(){
+        return listsOp(function(o){
+          if(findIn(o[key],id)<0){var n=jstNow();draft.text=draft.title||'';draft.at=n.ymd+' '+n.hm;o[key].push(draft);}
+        },'共有リストを追加').then(function(){
+          localBlank[key]=localBlank[key].filter(function(x){return x.id!==id;});rerenderShareSoft();
+        }).catch(function(){listErr(key,'保存できなかった。もう一度試してね');});
+      });
+      return;
+    }
+    chainOp(function(){
+      return listsOp(function(o){
+        var k=findIn(o[key],id);
+        if(k>=0){o[key][k][field]=value;if(field==='title')o[key][k].text=value;}
+        else{var n=jstNow(),it={id:id,by:by,text:field==='title'?value:'',at:n.ymd+' '+n.hm};it[field]=value;o[key].push(it);}
+      },'共有リストを更新').then(function(){rerenderShareSoft();})
+      .catch(function(){listErr(key,'保存できなかった。もう一度試してね');});
+    });
+  }
   function completeItem(key,id){
     var li=findIn(localBlank[key],id);
     if(li>=0){localBlank[key].splice(li,1);renderShare();return;}
@@ -1172,7 +1255,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     chainOp(function(){
       return listsOp(function(o){var k=findIn(o[key],id);if(k>=0){done=o[key][k];o[key].splice(k,1);}},'共有リストの完了').then(function(){
         renderShare();
-        if(done&&done.text)return gijiAppend('完了',who,label+'：'+done.text).then(function(){if(tab==='share')renderShare();});
+        if(done&&(done.title||done.text))return gijiAppend('完了',who,label+'：'+itemTitle(done)).then(function(){if(tab==='share')renderShare();});
       }).catch(function(){listErr(key,'完了にできなかった。もう一度試してね');});
     });
   }
@@ -1189,7 +1272,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     var it=lists&&lists.ryosho[findIn(lists.ryosho,id)];if(!it)return;
     setTab('chat');
     var ta=$('ta');if(!ta)return;
-    ta.value=(WHO[it.by]||'')+'へ：【確認待ち】'+it.text+'への回答：\n';
+    ta.value=(WHO[it.by]||'')+'へ：【確認待ち】'+itemTitle(it)+'への回答：\n';
     ta.focus();
     try{ta.setSelectionRange(ta.value.length,ta.value.length);}catch(e){}
   }
@@ -1249,10 +1332,17 @@ if(typeof document!=='undefined'&&document.getElementById){
     .then(function(){rerenderShareSoft();});
   }
   function fixedSectionsHtml(){
-    var h=LISTS.map(function(l){
-      var n=lists&&lists[l[0]]?lists[l[0]].length:0;
-      return secWrap('list:'+l[0],l[1]+(n?'（'+n+'）':''),lists?listHtml(l[0]):'読み込み中…',l[0]!=='routine');
-    }).join('');
+    var todayN=lists?derivedItems('today').length:0;
+    var stoppedN=lists?derivedItems('stopped').length:0;
+    var h='';
+    LISTS.forEach(function(l){
+      var n=lists?activeItems(l[0]).length:0;
+      h+=secWrap('list:'+l[0],l[1]+(n?'<span class="countbadge">'+n+'件</span>':''),lists?listHtml(l[0]):'読み込み中…',l[0]!=='routine');
+      if(l[0]==='ryosho'){
+        h+=secWrap('list:today','🟨 今日やる事'+(todayN?'<span class="countbadge">'+todayN+'件</span>':''),derivedHtml('today'),true);
+        h+=secWrap('list:stopped','🟥 止まっている事'+(stoppedN?'<span class="countbadge">'+stoppedN+'件</span>':''),derivedHtml('stopped'),true);
+      }
+    });
     h+=secWrap('giji','議事ログ',gijiHtml(),false);
     return h;
   }
@@ -1291,7 +1381,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       }
       shareEditTitle=null;
     }
-    view.innerHTML=oneShareSectionHtml('定期報告')+fixedSectionsHtml()+(shareText===null?'':(shareText===''&&!teikiText ? '<div class="scard">まだ中身がないよ。「編集」から作れるよ。</div>' : shareSectionsHtml()))
+    view.innerHTML=fixedSectionsHtml()+oneShareSectionHtml('定期報告')+(shareText===null?'':(shareText===''&&!teikiText ? '<div class="scard">まだ中身がないよ。「編集」から作れるよ。</div>' : shareSectionsHtml()))
       +'<div class="scard"><button class="small" id="editShare">編集（見出しを足す・直す）</button></div>';
     var ltas=view.querySelectorAll('textarea[data-litem]');
     for(var ti=0;ti<ltas.length;ti++)autoGrowTa(ltas[ti]);
@@ -1528,7 +1618,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.getAttribute&&el.getAttribute('data-del')){deletePost(el.getAttribute('data-file'),el.getAttribute('data-del'));}
     else if(el.getAttribute&&el.getAttribute('data-ghfile')){ev.preventDefault();openGhFile(el.getAttribute('data-ghfile'),el.getAttribute('data-name'));}
     else if(el.tagName==='IMG'&&el.getAttribute('data-gh')&&el.src){window.open(el.src,'_blank');}
-    else if(el.getAttribute&&el.getAttribute('data-add')){var ak=el.getAttribute('data-add');localBlank[ak].push({id:newId(),by:getSenderKey(),text:''});renderShare();var ins=document.querySelectorAll('[data-litem^="'+ak+'|"]');if(ins.length)ins[ins.length-1].focus();}
+    else if(el.getAttribute&&el.getAttribute('data-add')){var ak=el.getAttribute('data-add');localBlank[ak].push({id:newId(),by:getSenderKey(),text:''});renderShare();var ins=document.querySelectorAll('[data-lfield^="'+ak+'|"]');if(ins.length)ins[ins.length-1].focus();}
     else if(el.getAttribute&&el.getAttribute('data-done')){var dd=el.getAttribute('data-done').split('|');completeItem(dd[0],dd[1]);}
     else if(el.getAttribute&&el.getAttribute('data-cf')){chatFilter=el.getAttribute('data-cf');try{localStorage.setItem('aib-chat-filter',chatFilter);}catch(e){}forceRender=true;renderChat(false);}
     else if(el.getAttribute&&el.getAttribute('data-mv')){var mv=el.getAttribute('data-mv').split('|');moveItem(mv[0],+mv[1]);}
@@ -1597,6 +1687,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(ev.target&&ev.target.id==='destSel')setDest(ev.target.value);
     if(ev.target&&ev.target.id==='fileIn'){var fs=ev.target.files?Array.prototype.slice.call(ev.target.files):[];ev.target.value='';if(fs.length)uploadFiles(fs);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-litem')){var li2=ev.target.getAttribute('data-litem').split('|');saveListText(li2[0],li2[1],ev.target.value);}
+    if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-lfield')){var lf=ev.target.getAttribute('data-lfield').split('|');saveListField(lf[0],lf[1],lf[2],ev.target.value);}
   });
   document.addEventListener('keydown',function(ev){
     if(ev.target&&ev.target.id==='ta'&&(ev.metaKey||ev.ctrlKey)&&ev.key==='Enter')sendPost();
