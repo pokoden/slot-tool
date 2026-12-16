@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- r318 -->
+<!-- r319 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -180,8 +180,8 @@ pre.stxt{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-siz
 <header>
   <div class="hbar"><h1>KAY掲示板</h1><span id="tokCtl"></span></div>
   <nav>
-    <button id="tabChat" class="on">会話</button>
-    <button id="tabShare">共有</button>
+    <button id="tabShare" class="on">共有</button>
+    <button id="tabChat">会話</button>
     <button id="tabKey">キー</button>
   </nav>
 </header>
@@ -431,7 +431,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   var READ_KEY='ai-board-read-v1';
   var SHOWN_KEY='ai-board-shown-v1';
   var SENDER_KEY='ai-board-sender-v1';
-  var tab='chat';
+  var tab='share';
   var msgs=[],boardSha=null,boardEtag=null,firstLoaded=false,firstUnreadId=null;
   var talkMsgs=[],talkSha=null,talkEtag=null;
   var API_ROOT='https://api.github.com/repos/pokoden/slot-data/contents/';
@@ -577,7 +577,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       }
     }
     var html='',lastDate='';
-    var all=msgs.concat(talkMsgs);
+    var all=msgs.concat(talkMsgs).filter(function(m){return String(m.body||'').indexOf('（共有へ反映済み）')<0;});
     all.sort(function(a,b){var x=a.dt||'',y=b.dt||'';return x<y?-1:(x>y?1:0);});
     all=all.concat(pending);
     var fresh=0;
@@ -1817,8 +1817,8 @@ if(typeof document!=='undefined'&&document.getElementById){
     }catch(e){}
   }
   renderTokCtl();
-  renderBar('');
-  if(getTok()){primeFromCache();loadBoard();loadTalk();loadReads();}
+  setTab('share');
+  if(getTok()){loadBoard();loadTalk();loadReads();}
 })();
 }
 </script>
