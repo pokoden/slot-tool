@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- r321 -->
+<!-- r322 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -553,6 +553,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       +'</div></div>';
   }
   function renderChat(keepScroll){
+    if(tab!=='chat')return;
     if(keepScroll&&firstLoaded&&tab==='chat'&&!forceRender){
       var v0=$('view');
       if(v0&&(v0.scrollTop+v0.clientHeight<v0.scrollHeight-40)){
@@ -605,6 +606,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     }
   }
   function positionInitial(){
+    if(tab!=='chat')return;
     var view=$('view');
     var sep=$('unreadSep');
     if(sep){view.scrollTop+=sep.getBoundingClientRect().top-view.getBoundingClientRect().top-6;}
