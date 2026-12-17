@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- r320 -->
+<!-- r321 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -1126,7 +1126,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     ['gidai','horyu'].forEach(function(key){
       activeItems(key).forEach(function(it){
         var due=itemDue(it),date=due?due.slice(0,10):'';
-        var stopped=date&&date<today||/判断待ち|材料待ち|止まっている/.test(it.status||'');
+        var stopped=date&&date<today;
         if(kind==='today'&&date&&date<=today)out.push({key:key,it:it});
         if(kind==='stopped'&&stopped)out.push({key:key,it:it});
       });
