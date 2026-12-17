@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- r319 -->
+<!-- r320 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -1331,17 +1331,20 @@ if(typeof document!=='undefined'&&document.getElementById){
     apiGetJson('lists.json',null).then(function(r){lists=normLists(JSON.parse(b64ToUtf8(r.json.content)));},function(){lists=normLists({});})
     .then(function(){rerenderShareSoft();});
   }
+  function ryoshoSectionHtml(){
+    var n=lists?activeItems('ryosho').length:0;
+    return secWrap('list:ryosho','⬛ 幸輔さん確認待ち'+(n?'<span class="countbadge">'+n+'件</span>':''),lists?listHtml('ryosho'):'読み込み中…',true);
+  }
   function fixedSectionsHtml(){
     var todayN=lists?derivedItems('today').length:0;
     var stoppedN=lists?derivedItems('stopped').length:0;
     var h='';
+    h+=secWrap('list:today','🟨 今日やる事'+(todayN?'<span class="countbadge">'+todayN+'件</span>':''),derivedHtml('today'),true);
+    h+=secWrap('list:stopped','🟥 止まっている事'+(stoppedN?'<span class="countbadge">'+stoppedN+'件</span>':''),derivedHtml('stopped'),true);
     LISTS.forEach(function(l){
+      if(l[0]==='ryosho')return;
       var n=lists?activeItems(l[0]).length:0;
       h+=secWrap('list:'+l[0],l[1]+(n?'<span class="countbadge">'+n+'件</span>':''),lists?listHtml(l[0]):'読み込み中…',l[0]!=='routine');
-      if(l[0]==='ryosho'){
-        h+=secWrap('list:today','🟨 今日やる事'+(todayN?'<span class="countbadge">'+todayN+'件</span>':''),derivedHtml('today'),true);
-        h+=secWrap('list:stopped','🟥 止まっている事'+(stoppedN?'<span class="countbadge">'+stoppedN+'件</span>':''),derivedHtml('stopped'),true);
-      }
     });
     h+=secWrap('giji','議事ログ',gijiHtml(),false);
     return h;
@@ -1381,7 +1384,11 @@ if(typeof document!=='undefined'&&document.getElementById){
       }
       shareEditTitle=null;
     }
-    view.innerHTML=fixedSectionsHtml()+oneShareSectionHtml('定期報告')+(shareText===null?'':(shareText===''&&!teikiText ? '<div class="scard">まだ中身がないよ。「編集」から作れるよ。</div>' : shareSectionsHtml()))
+    /* 2026-12-17 幸輔の決定：確認待ちがある時だけ確認待ちを一番上にし、無い時は定期報告を一番上にする */
+    var ryoshoN=lists?activeItems('ryosho').length:0;
+    var teikiHtml=oneShareSectionHtml('定期報告');
+    var topHtml=(!lists||ryoshoN)?ryoshoSectionHtml()+teikiHtml:teikiHtml+ryoshoSectionHtml();
+    view.innerHTML=topHtml+fixedSectionsHtml()+(shareText===null?'':(shareText===''&&!teikiText ? '<div class="scard">まだ中身がないよ。「編集」から作れるよ。</div>' : shareSectionsHtml()))
       +'<div class="scard"><button class="small" id="editShare">編集（見出しを足す・直す）</button></div>';
     var ltas=view.querySelectorAll('textarea[data-litem]');
     for(var ti=0;ti<ltas.length;ti++)autoGrowTa(ltas[ti]);
