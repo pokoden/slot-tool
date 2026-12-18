@@ -1624,12 +1624,11 @@ if(typeof document!=='undefined'&&document.getElementById){
   function renderRequests(){
     var view=$('view');
     var form='<div class="vcard reqForm"><h3>依頼を出す</h3>'
-      +'<label>種類</label><select id="reqType">'+REQ_TYPES.map(function(t){return '<option>'+t+'</option>';}).join('')+'</select>'
-      +'<label>宛先</label><select id="reqAssignee"><option value="azusa">梓</option><option value="yui">結</option><option value="both">2人</option></select>'
+      + '<label>宛先</label><select id="reqAssignee"><option value="both" selected>2人</option><option value="azusa">梓</option><option value="yui">結</option></select>'
       +'<label>タイトル</label><input id="reqTitle" placeholder="短く書く">'
       +'<label>本文</label><textarea id="reqBody" placeholder="やってほしい事を書く"></textarea>'
       +'<label>画像</label><input id="reqFiles" type="file" accept="image/*" multiple>'
-      +'<label><input id="reqUrgent" type="checkbox" style="width:auto"> 急ぎ</label>'
+      + '<label><input id="reqUrgent" type="checkbox" checked style="width:auto"> 急ぎ</label>'
       +'<button class="pri" id="reqSend">依頼を送る</button><div class="err" id="reqMsg"></div></div>';
     var list='<div class="vcard"><h3>依頼一覧</h3>'+(reqLoaded?(reqItems.length?reqItems.map(function(r){
       var canEdit=r.status==='pending';
@@ -1700,7 +1699,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       });
     });
     chain.then(function(){
-      var req={id:id,created_at:now.toISOString(),requester:'kosuke',assignee:$('reqAssignee').value,type:$('reqType').value,title:title,body:body,images:images,urgent:!!$('reqUrgent').checked,status:'pending',result_commit:'',error:'',updated_at:now.toISOString()};
+      var req={id:id,created_at:now.toISOString(),requester:'kosuke',assignee:$('reqAssignee').value,type:'',title:title,body:body,images:images,urgent:!!$('reqUrgent').checked,status:'pending',result_commit:'',error:'',updated_at:now.toISOString()};
       return putBytes('ai-board/requests/'+id+'.json',new Blob([JSON.stringify(req,null,2)+'\n'],{type:'application/json'}),'依頼を追加');
     }).then(function(){
       msg.textContent='受け付けたよ（'+id+'）';btn.disabled=false;loadRequests();
@@ -1817,7 +1816,6 @@ if(typeof document!=='undefined'&&document.getElementById){
   document.addEventListener('change',function(ev){
     if(ev.target&&ev.target.id==='senderSel'){setSenderKey(ev.target.value);var taEl=$('ta');var keep=taEl?taEl.value:'';renderBar('');var taEl2=$('ta');if(taEl2)taEl2.value=keep;}
     if(ev.target&&ev.target.id==='destSel')setDest(ev.target.value);
-    if(ev.target&&ev.target.id==='reqType'){var ra=$('reqAssignee');if(ra)ra.value=ev.target.value==='プロンプト作成'?'azusa':'yui';}
     if(ev.target&&ev.target.id==='fileIn'){var fs=ev.target.files?Array.prototype.slice.call(ev.target.files):[];ev.target.value='';if(fs.length)uploadFiles(fs);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-litem')){var li2=ev.target.getAttribute('data-litem').split('|');saveListText(li2[0],li2[1],ev.target.value);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-lfield')){var lf=ev.target.getAttribute('data-lfield').split('|');saveListField(lf[0],lf[1],lf[2],ev.target.value);}
