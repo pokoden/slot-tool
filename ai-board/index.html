@@ -161,6 +161,17 @@ pre.stxt{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-siz
 .cfilter{display:flex;gap:6px;padding:8px 4px 2px}
 .cfilter button{flex:1;padding:7px 4px;border:1px solid #bbb;border-radius:999px;background:#fff;font-size:14px;font-family:inherit}
 .cfilter button.on{background:#06C755;color:#fff;border-color:#06C755;font-weight:bold}
+.attachStrip{display:none;gap:6px;overflow-x:auto;padding:6px 2px 2px}
+.attachStrip.on{display:flex}
+.attachThumb{position:relative;flex:0 0 auto;width:56px;height:56px;border-radius:8px;overflow:hidden;background:#eee}
+.attachThumb img{width:100%;height:100%;object-fit:cover;display:block}
+.attachThumb button{position:absolute;top:2px;right:2px;width:20px;height:20px;border:none;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:20px;padding:0}
+.reqForm label{display:block;font-size:13px;color:#555;margin:10px 0 3px}
+.reqForm input,.reqForm textarea,.reqForm select{width:100%;box-sizing:border-box;font-size:16px;padding:9px;border:1px solid #ccc;border-radius:8px;font-family:inherit;background:#fff}
+.reqForm textarea{min-height:90px;resize:vertical}
+.reqItem{border-top:1px solid #eee;padding:10px 0}
+.reqMeta{font-size:13px;color:#666}
+.reqStatus{font-weight:700}
 @media (min-width:900px){
   header{max-width:1100px}
   #view{max-width:1100px;padding:20px 18px 36px;line-height:1.8}
@@ -182,6 +193,7 @@ pre.stxt{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-siz
   <nav>
     <button id="tabShare" class="on">共有</button>
     <button id="tabChat">会話</button>
+    <button id="tabReq">依頼</button>
     <button id="tabKey">キー</button>
   </nav>
 </header>
@@ -766,7 +778,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     var skey=getSenderKey(),sname=(SENDERS[skey]||{}).name||'結';
     var tsel=$('toSel');
     if(tsel&&tsel.value){var fromMap={muse:'結',grokbot:'梓',kosuke:'幸輔',grok:'Grok',gemini:'栞'};var toMap={secretary:'梓',Muse:'結',kosuke:'幸輔',both:'2人'};var hdr=(fromMap[skey]||sname)+'より '+toMap[tsel.value]+'へ：';if(text.indexOf(hdr)<0)text=hdr+'\n'+text;}
-    ta.value='';
+    ta.value='';attachStrip=[];
     var now=jstNow();
     var title=text.split('\n')[0].trim().slice(0,30);
     var p={id:'tmp'+Date.now(),sender:skey,name:sname,date:(+now.ymd.slice(5,7))+'/'+(+now.ymd.slice(8,10)),time:now.hm,title:title,body:text,pending:true,failed:false,file:getDest(),heading:'## '+now.ymd+' '+now.hm+' JST '+sname+'より：'+title+' <!-- ai-board-sender:'+skey+' -->'};
@@ -792,6 +804,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         +'<option value="muse">結</option>'
         +'</select>';
       var markHtml=(sk0==='muse'||sk0==='grokbot')?'<button class="small" id="markReadBtn">既読にする</button>':'';      var kindHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="kindSel"><option value="work">業務連絡</option><option value="for">幸輔へ</option></select>':'';var toHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="toSel"><option value="">宛先なし</option><option value="secretary">梓へ</option><option value="Muse">結へ</option><option value="kosuke">幸輔へ</option><option value="both">2人へ</option></select>':'';bar.innerHTML='<div class="row srow">'+senderHtml+destHtml+markHtml+kindHtml+toHtml+' <button class="small" id="attachBtn">添付</button><input type="file" id="fileIn" multiple accept="image/*,video/*,audio/*,.pdf,.txt,.csv,.md,.json,.xlsx,.xls,.xlsm,.doc,.docx,.ppt,.pptx,.zip" style="display:none"><span class="upst" id="upSt"></span></div>'
+        +'<div class="attachStrip" id="attachStrip"></div>'
         +'<div class="row"><textarea id="ta" rows="2"></textarea><button class="pri" id="sendBtn">送信</button></div>';
       var sel=$('senderSel');if(sel)sel.value=getSenderKey();
       var dsel=$('destSel');if(dsel)dsel.value=getDest();
@@ -1596,6 +1609,109 @@ if(typeof document!=='undefined'&&document.getElementById){
       if(err)err.textContent='保存できませんでした。開き直してから、もう一度試してください。';
     });
   }
+
+  /* ----- 依頼キュー ----- */
+  var attachStrip=[];
+  function renderAttachStrip(){
+    var e=$('attachStrip');if(!e)return;
+    e.className='attachStrip'+(attachStrip.length?' on':'');
+    e.innerHTML=attachStrip.map(function(a,i){return '<div class="attachThumb">'+(a.url?'<img src="'+a.url+'" alt="">':'')+'<button data-attachx="'+i+'" aria-label="添付を外す">×</button></div>';}).join('');
+  }
+  var REQ_TYPES=['プロンプト作成','プロンプト登録','服装/表情登録','アプリ修正','相談'];
+  var reqItems=[],reqLoaded=false;
+  function reqAssigneeName(a){return a==='azusa'?'梓':(a==='yui'?'結':'2人');}
+  function reqStatusName(st){return {pending:'未処理',processing:'処理中',done:'完了',failed:'失敗',cancelled:'取り消し'}[st]||st;}
+  function renderRequests(){
+    var view=$('view');
+    var form='<div class="vcard reqForm"><h3>依頼を出す</h3>'
+      +'<label>種類</label><select id="reqType">'+REQ_TYPES.map(function(t){return '<option>'+t+'</option>';}).join('')+'</select>'
+      +'<label>宛先</label><select id="reqAssignee"><option value="azusa">梓</option><option value="yui">結</option><option value="both">2人</option></select>'
+      +'<label>タイトル</label><input id="reqTitle" placeholder="短く書く">'
+      +'<label>本文</label><textarea id="reqBody" placeholder="やってほしい事を書く"></textarea>'
+      +'<label>画像</label><input id="reqFiles" type="file" accept="image/*" multiple>'
+      +'<label><input id="reqUrgent" type="checkbox" style="width:auto"> 急ぎ</label>'
+      +'<button class="pri" id="reqSend">依頼を送る</button><div class="err" id="reqMsg"></div></div>';
+    var list='<div class="vcard"><h3>依頼一覧</h3>'+(reqLoaded?(reqItems.length?reqItems.map(function(r){
+      var canEdit=r.status==='pending';
+      return '<div class="reqItem"><div><span class="reqStatus">'+esc(reqStatusName(r.status))+'</span> '+esc(r.title||'（タイトルなし）')+'</div>'
+        +'<div class="reqMeta">'+esc(r.type||'')+'・宛先 '+esc(reqAssigneeName(r.assignee))+'・'+esc(String(r.created_at||'').slice(0,16).replace('T',' '))+(r.urgent?'・急ぎ':'')+'</div>'
+        +(r.body?'<div>'+esc(r.body)+'</div>':'')
+        +(r.result_commit?'<div class="reqMeta">結果 commit '+esc(r.result_commit)+'</div>':'')
+        +(r.error?'<div class="err">'+esc(r.error)+'</div>':'')
+        +(canEdit?'<details><summary>直す・取り消す</summary><label>タイトル</label><input id="reqTitle_'+esc(r.id)+'" value="'+esc(r.title||'')+'"><label>本文</label><textarea id="reqBody_'+esc(r.id)+'">'+esc(r.body||'')+'</textarea><button class="small" data-reqsave="'+esc(r.id)+'">保存</button> <button class="small" data-reqcancel="'+esc(r.id)+'">取り消す</button></details>':'')
+        +'</div>';
+    }).join(''):'<div>まだ依頼はないよ</div>'):'<div>読み込み中…</div>')+'</div>';
+    view.innerHTML=form+list;
+  }
+  function loadRequests(){
+    fetch(API_ROOT+'ai-board/requests',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok()}})
+    .then(function(res){if(!res.ok)throw new Error('http '+res.status);return res.json();})
+    .then(function(arr){
+      var files=(Array.isArray(arr)?arr:[]).filter(function(f){return /\.json$/.test(f.name);});
+      return Promise.all(files.map(function(f){
+        return fetch(API_ROOT+f.path,{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok()}})
+        .then(function(res){return res.json();})
+        .then(function(j){var o=JSON.parse(b64ToUtf8(j.content));o._sha=j.sha;o._path=f.path;return o;})
+        .catch(function(){return null;});
+      }));
+    }).then(function(items){
+      reqItems=items.filter(Boolean).sort(function(a,b){return String(b.created_at||'')<String(a.created_at||'')?-1:1;});
+      reqLoaded=true;if(tab==='req')renderRequests();
+    }).catch(function(){reqLoaded=true;if(tab==='req')renderRequests();});
+  }
+  function putBytes(path,blob,message){
+    return blob.arrayBuffer().then(function(buf){
+      return fetch(API_ROOT+path,{method:'PUT',cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok(),'Content-Type':'application/json'},body:JSON.stringify({message:message,content:bytesToB64(new Uint8Array(buf))})});
+    }).then(function(res){if(!res.ok)throw new Error('http '+res.status);return res.json();});
+  }
+  function compressReqImage(file){
+    return new Promise(function(resolve,reject){
+      var img=new Image();var url=URL.createObjectURL(file);
+      img.onload=function(){
+        var maxDim=1024,scale=Math.min(1,maxDim/Math.max(img.width,img.height));
+        var c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+        var q=0.8;
+        (function tryBlob(){
+          c.toBlob(function(b){
+            if(!b){reject(new Error('compress'));return;}
+            if(b.size>500*1024&&q>0.45){q-=0.12;tryBlob();return;}
+            resolve(b);
+          },'image/jpeg',q);
+        })();
+      };
+      img.onerror=reject;img.src=url;
+    });
+  }
+  function submitRequest(){
+    var msg=$('reqMsg');var btn=$('reqSend');
+    var title=($('reqTitle').value||'').trim(),body=($('reqBody').value||'').trim();
+    if(!title&&!body){msg.textContent='タイトルか本文を書いてね';return;}
+    btn.disabled=true;msg.textContent='送ってる…';
+    var now=new Date();var pad=function(n){return ('0'+n).slice(-2);};
+    var id='req'+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds())+Math.random().toString(36).slice(2,7);
+    var files=Array.prototype.slice.call(($('reqFiles').files||[]));
+    var images=[];
+    var chain=Promise.resolve();
+    files.forEach(function(f,i){
+      chain=chain.then(function(){return compressReqImage(f);}).then(function(blob){
+        var path='ai-board/requests/images/'+id+'-'+(i+1)+'.jpg';
+        return putBytes(path,blob,'依頼画像を追加').then(function(){images.push({path:path,kind:'image'});});
+      });
+    });
+    chain.then(function(){
+      var req={id:id,created_at:now.toISOString(),requester:'kosuke',assignee:$('reqAssignee').value,type:$('reqType').value,title:title,body:body,images:images,urgent:!!$('reqUrgent').checked,status:'pending',result_commit:'',error:'',updated_at:now.toISOString()};
+      return putBytes('ai-board/requests/'+id+'.json',new Blob([JSON.stringify(req,null,2)+'\n'],{type:'application/json'}),'依頼を追加');
+    }).then(function(){
+      msg.textContent='受け付けたよ（'+id+'）';btn.disabled=false;loadRequests();
+    }).catch(function(e){msg.textContent='送れなかった。もう一度試してね';btn.disabled=false;});
+  }
+  function updateRequest(id,fn){
+    var r=null;reqItems.forEach(function(x){if(x.id===id)r=x;});if(!r)return;
+    fn(r);r.updated_at=new Date().toISOString();
+    var copy={};Object.keys(r).forEach(function(k){if(k[0]!=='_')copy[k]=r[k];});
+    apiPut('requests/'+id+'.json',JSON.stringify(copy,null,2)+'\n',r._sha,'依頼を更新').then(loadRequests).catch(function(){alert('更新できなかった。開き直してから試してね');});
+  }
   /* ----- タブ ----- */
   function setTab(t){
     tab=t;
@@ -1603,12 +1719,14 @@ if(typeof document!=='undefined'&&document.getElementById){
     $('tabChat').className=t==='chat'?'on':'';
     $('tabShare').className=t==='share'?'on':'';
     $('tabKey').className=t==='key'?'on':'';
+    $('tabReq').className=t==='req'?'on':'';
     renderBar('');
     if(t!=='chat'){newCount=0;}
     showBadge();
     if(t==='chat'){renderChat(false);if(firstLoaded)positionInitial();else{loadBoard();loadReads();}loadTalk();}
     else if(t==='share'){renderShare();loadShareFrame();}
     else if(t==='key'){renderKey();}
+    else if(t==='req'){renderRequests();loadRequests();}
   }
   /* ----- イベント ----- */
   document.addEventListener('click',function(ev){
@@ -1616,6 +1734,11 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(el.id==='tabChat')setTab('chat');
     else if(el.id==='tabShare')setTab('share');
     else if(el.id==='tabKey')setTab('key');
+    else if(el.id==='tabReq')setTab('req');
+    else if(el.id==='reqSend')submitRequest();
+    else if(el.getAttribute&&el.getAttribute('data-attachx')!==null){var ax=+el.getAttribute('data-attachx');var gone=attachStrip.splice(ax,1)[0];var ta3=$('ta');if(ta3&&gone)ta3.value=ta3.value.replace(gone.md+'\n','');renderAttachStrip();}
+    else if(el.getAttribute&&el.getAttribute('data-reqsave')){var rid=el.getAttribute('data-reqsave');updateRequest(rid,function(r){r.title=($('reqTitle_'+rid).value||'').trim();r.body=($('reqBody_'+rid).value||'').trim();});}
+    else if(el.getAttribute&&el.getAttribute('data-reqcancel')){if(confirm('この依頼を取り消しますか？'))updateRequest(el.getAttribute('data-reqcancel'),function(r){r.status='cancelled';});}
     else if(el.id==='keyUnlock')unlockKey();
     else if(el.id==='keyLock'){vaultItems=null;vaultPw=null;vaultSha=null;vaultMeta=null;vaultEditing=false;renderKey();}
     else if(el.id==='keyEdit'){vaultEditing=true;renderKey();}
@@ -1694,6 +1817,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   document.addEventListener('change',function(ev){
     if(ev.target&&ev.target.id==='senderSel'){setSenderKey(ev.target.value);var taEl=$('ta');var keep=taEl?taEl.value:'';renderBar('');var taEl2=$('ta');if(taEl2)taEl2.value=keep;}
     if(ev.target&&ev.target.id==='destSel')setDest(ev.target.value);
+    if(ev.target&&ev.target.id==='reqType'){var ra=$('reqAssignee');if(ra)ra.value=ev.target.value==='プロンプト作成'?'azusa':'yui';}
     if(ev.target&&ev.target.id==='fileIn'){var fs=ev.target.files?Array.prototype.slice.call(ev.target.files):[];ev.target.value='';if(fs.length)uploadFiles(fs);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-litem')){var li2=ev.target.getAttribute('data-litem').split('|');saveListText(li2[0],li2[1],ev.target.value);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-lfield')){var lf=ev.target.getAttribute('data-lfield').split('|');saveListField(lf[0],lf[1],lf[2],ev.target.value);}
@@ -1788,6 +1912,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       var md=(isImg?'!':'')+'['+label+']('+GH_BLOB+path+')';
       var ta=$('ta');
       if(ta){ta.value=(ta.value&&!/\n$/.test(ta.value)?ta.value+'\n':ta.value)+md+'\n';}
+      attachStrip.push({url:isImg?URL.createObjectURL(file):'',md:md});renderAttachStrip();
       setUpSt('添付OK。送信で投稿に付くよ');return true;
     }).catch(function(){setUpSt('アップできなかった。もう一度試してね');return false;})
     .then(function(r){var b=$('attachBtn');if(b)b.disabled=false;return r;});
