@@ -1621,6 +1621,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   var reqItems=[],reqLoaded=false;
   function reqAssigneeName(a){return a==='azusa'?'梓':(a==='yui'?'結':'2人');}
   function reqStatusName(st){return {pending:'未処理',processing:'処理中',done:'完了',failed:'失敗',cancelled:'取り消し'}[st]||st;}
+  function reqDateJst(v){var d=new Date(v);if(isNaN(d))return String(v||'').slice(0,16).replace('T',' ');var p={};new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).forEach(function(x){p[x.type]=x.value;});return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute;}
   function renderRequests(){
     var view=$('view');
     var form='<div class="vcard reqForm"><h3>依頼を出す</h3>'
@@ -1633,7 +1634,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     var list='<div class="vcard"><h3>依頼一覧</h3>'+(reqLoaded?(reqItems.length?reqItems.map(function(r){
       var canEdit=r.status==='pending';
       return '<div class="reqItem"><div><span class="reqStatus">'+esc(reqStatusName(r.status))+'</span> '+esc(r.title||'（タイトルなし）')+'</div>'
-        +'<div class="reqMeta">'+esc(r.type||'')+'・宛先 '+esc(reqAssigneeName(r.assignee))+'・'+esc(String(r.created_at||'').slice(0,16).replace('T',' '))+(r.urgent?'・急ぎ':'')+'</div>'
+        +'<div class="reqMeta">'+esc(r.type||'')+'・宛先 '+esc(reqAssigneeName(r.assignee))+'・'+esc(reqDateJst(r.created_at))+(r.urgent?'・急ぎ':'')+'</div>'
         +(r.body?'<div>'+esc(r.body)+'</div>':'')
         +(r.result_commit?'<div class="reqMeta">結果 commit '+esc(r.result_commit)+'</div>':'')
         +(r.error?'<div class="err">'+esc(r.error)+'</div>':'')
@@ -1646,7 +1647,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     fetch(API_ROOT+'ai-board/requests',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok()}})
     .then(function(res){if(!res.ok)throw new Error('http '+res.status);return res.json();})
     .then(function(arr){
-      var files=(Array.isArray(arr)?arr:[]).filter(function(f){return /\.json$/.test(f.name);});
+      var files=(Array.isArray(arr)?arr:[]).filter(function(f){return /\.json$/.test(f.name)&&!/-yui\.json$/.test(f.name);});
       return Promise.all(files.map(function(f){
         return fetch(API_ROOT+f.path,{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok()}})
         .then(function(res){return res.json();})
