@@ -113,7 +113,7 @@ button:disabled{opacity:.5}
 <label for="fUser">ID・ユーザー名</label>
 <input id="fUser" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="無ければ空でいいよ">
 <label for="fValue">キー・パスワード</label>
-<textarea id="fValue" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="値を貼り付け"></textarea>
+<textarea id="fValue" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="値を貼り付け（置き場所メモだけなら空でよい）"></textarea>
 <label for="fUrl">URL</label>
 <input id="fUrl" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="無ければ空でいいよ">
 <label for="fNote">メモ</label>
@@ -225,11 +225,11 @@ function render(){
   html+='<article class="item"><h3>'+esc(x.name||'名前なし')+'</h3>';
   if(x.username)html+='<div class="meta">ID：'+esc(x.username)+'</div>';
   if(x.url)html+='<div class="meta"><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.url)+'</a></div>';
-  html+='<div class="value">'+esc(isShown?x.value:'••••••••••••')+'</div>';
+  html+='<div class="value">'+esc(x.value?(isShown?x.value:'••••••••••••'):'値なし・置き場所メモ')+'</div>';
   if(x.note)html+='<p class="note">'+esc(x.note)+'</p>';
-  html+='<div class="row"><button class="small pri" data-copy="'+esc(x.id)+'">コピー</button>';
+  html+='<div class="row">';if(x.value)html+='<button class="small pri" data-copy="'+esc(x.id)+'">コピー</button>';
   if(x.username)html+='<button class="small" data-copy-user="'+esc(x.id)+'">IDをコピー</button>';
-  html+='<button class="small" data-show="'+esc(x.id)+'">'+(isShown?'隠す':'表示')+'</button>';
+  if(x.value)html+='<button class="small" data-show="'+esc(x.id)+'">'+(isShown?'隠す':'表示')+'</button>';
   html+='<button class="small" data-edit="'+esc(x.id)+'">編集</button></div></article>';
  });
  $('list').innerHTML=html;
@@ -291,7 +291,6 @@ $('cancelEdit').onclick=function(){show('app');render()};
 $('saveItem').onclick=async function(){
  var item={id:editingId||makeId(),genre:$('fGenre').value.trim()||'その他',name:$('fName').value.trim(),username:$('fUser').value.trim(),value:$('fValue').value,url:$('fUrl').value.trim(),note:$('fNote').value.trim(),updatedAt:new Date().toISOString()};
  if(!item.name){$('editErr').textContent='名前を入れてね。';return}
- if(!item.value){$('editErr').textContent='キー・パスワードを入れてね。';return}
  var old=JSON.stringify(data);
  if(editingId)data.items=data.items.map(function(x){return x.id===editingId?item:x});
  else data.items.push(item);
