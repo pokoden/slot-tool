@@ -77,6 +77,7 @@ button:disabled{opacity:.5}
 <div class="row" style="margin-top:14px">
 <button id="unlockBtn" class="pri" type="submit">開く</button>
 </div>
+<p style="margin:22px 0 0"><button id="changeToken" type="button" class="small">トークンを入れ直す</button></p>
 </form>
 <div id="unlockErr" class="err"></div>
 </section>
@@ -281,6 +282,7 @@ $('saveToken').onclick=function(){
  show('unlock');$('vaultPass').focus();
 };
 function changeToken(){if(!confirm('キー専用トークンを入れ替える？'))return;lock();show('setup');$('tokenInput').focus()}
+$('changeToken').onclick=changeToken;
 $('changeToken2').onclick=changeToken;
 $('lockBtn').onclick=lock;
 $('search').oninput=render;
