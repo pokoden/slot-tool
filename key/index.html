@@ -340,7 +340,7 @@ $('importOld').onclick=async function(){
  if(!confirm('旧金庫の中身を、このキーアプリへ移す？'))return;
  var oldToken='';
  try{oldToken=JSON.parse(localStorage.getItem('v2_token')||'""')||''}catch(e){}
- if(!oldToken){$('status').textContent='掲示板のトークンがこのブラウザに無いよ。下の「旧金庫ファイルを選んで移す」を使ってね。';return}
+ if(!oldToken)oldToken=token;
  $('importOld').disabled=true;$('status').textContent='旧金庫を読んでいるよ…';
  try{
   var r=await fetch('https://api.github.com/repos/pokoden/slot-data/contents/ai-board/key-vault.enc?ref=main',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+oldToken}});
