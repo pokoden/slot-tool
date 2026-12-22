@@ -3736,21 +3736,24 @@ const S=[1,2,3,4,5,6];
 function lb(k,n,p){return n>0&&k>=0&&k<=n?k*Math.log(p)+(n-k)*Math.log(1-p):0}
 function terms(m,v,G,Gm){const out=[],warn=[];for(const e of m.els){if(e.t!=='rate')continue;const c=v[e.k];if(c==null||c==='')continue;let k=+c,g=G;
  if(e.sk){k=c-(+v[e.k+'_s']||0);if(k<0){warn.push(e.l+'：打ち始め'+e.l+'が現在の回数より大きいので計算から外しました');continue}}
- if(!(g>0)){continue}out.push([e,k,g])}return{out,warn}}
-function likelihood(m,v,G,Gm){const T=terms(m,v,G,Gm).out;return S.map((s,i)=>{let l=0;for(const[e,k,g]of T)l+=lb(k,g,1/e.d[i]);for(const e of m.els){
+ if(!(g>0)){continue}if(k<0||k>g){warn.push(e.l+'：回数が回転数を超えているので計算から外しました');continue}out.push([e,k,g])}return{out,warn}}
+// 判別要素の依存：同じdepを持つ要素・全く同じ要素（同じ回数・分母・確率表）は独立した根拠として重ねず、dep内は平均して1つ分として数える（dep未指定の通常要素は従来どおり）
+function evidence(m,v,G,Gm){const T=terms(m,v,G,Gm).out;const seen=new Set(),rate=T.filter(([e,k,g])=>{const key=k+'|'+g+'|'+e.d.join(',');if(seen.has(key))return false;seen.add(key);return true});
+ let n=rate.length;for(const e of m.els){if(e.t==='rate')continue;if(e.t==='pct'){const nn=v[e.k+'_n'],k=v[e.k+'_k'];if(nn!=null&&nn!==''&&k!=null&&k!==''&&+k<=+nn&&+nn>0)n++}else if(e.c.some((c,j)=>+v[e.k+'_'+j]>0))n++}return{T:rate,n}}
+function likelihood(m,v,G,Gm){const T=evidence(m,v,G,Gm).T;return S.map((s,i)=>{const dep={};let l=0;for(const[e,k,g]of T){const x=lb(k,g,1/e.d[i]);if(e.dep){(dep[e.dep]=dep[e.dep]||[]).push(x)}else l+=x}for(const d in dep)l+=dep[d].reduce((a,b)=>a+b,0)/dep[d].length;for(const e of m.els){
  if(e.t==='rate')continue;
  else if(e.t==='pct'){const n=v[e.k+'_n'],k=v[e.k+'_k'];if(n==null||n===''||k==null||k==='')continue;if(+k>+n)continue;l+=lb(+k,+n,e.p[i]/100)}
  else{const tot=e.p[i].reduce((a,b)=>a+b,0);e.c.forEach((c,j)=>{const x=v[e.k+'_'+j]||0;if(x)l+=x*Math.log(e.p[i][j]/tot)})}}return l})}
 function allowed(m,checks){let a=new Set(S.filter(s=>!(m.no||[]).includes(s))),notes=[];m.hints.forEach((g,gi)=>g[1].forEach((h,hi)=>{const n=+checks[gi+'_'+hi]||0;if(n>0){if(h[2])a=new Set([...a].filter(s=>h[2].includes(s)));else notes.push(h[0]+'：'+h[1]+'×'+n)}}));return{a,notes}}
-function post(m,v,G,checks,Gm){const L=likelihood(m,v,G,Gm),{a,notes}=allowed(m,checks||{});
+function post(m,v,G,checks,Gm){const ev=evidence(m,v,G,Gm).n;const L=likelihood(m,v,G,Gm),{a,notes}=allowed(m,checks||{});if(!ev&&a.size===S.filter(s=>!(m.no||[]).includes(s)).length)return{p:null,notes,insufficient:true};
  if(!a.size)return{p:null,notes};const mx=Math.max(...L.filter((x,i)=>a.has(S[i])));
- const w=L.map((x,i)=>a.has(S[i])?Math.exp(x-mx):0),z=w.reduce((x,y)=>x+y);return{p:w.map(x=>x/z),notes}}
+ const w=L.map((x,i)=>a.has(S[i])?Math.exp(x-mx):0),z=w.reduce((x,y)=>x+y);return{p:w.map(x=>x/z),notes,insufficient:false}}
 function useG(st){const tot=+st.total||0,start=+st.start||0;return Math.max(0,tot-start)}
 function gMine(st){if(st.total===''||st.total==null)return null;const g=(+st.total||0)-(+st.start||0);return g>0?g:null}
 // 表示・合計用の自分の回転数。総回転（ttotal−tstart）があればそれ、なければ通常（total−start）、それも無ければ記録のG
 function playG(st,fb){if(st&&st.ttotal!==''&&st.ttotal!=null)return Math.max(0,+st.ttotal-(+st.tstart||0));if(st&&st.total!==''&&st.total!=null)return Math.max(0,(+st.total||0)-(+st.start||0));const n=fb==null||fb===''?0:+fb;return n>0?n:0}
 function recG(e){return playG(e&&e.st,e&&e.G)}
-function summary(m,st){if(m.free)return{p:null,avg:null,hi:null,notes:[]};const r=post(m,st.v,useG(st),st.checks,gMine(st));if(!r.p)return{p:null,avg:null,hi:null,notes:r.notes};
+function summary(m,st){if(m.free)return{p:null,avg:null,hi:null,notes:[]};const r=post(m,st.v,useG(st),st.checks,gMine(st));if(!r.p)return{p:null,avg:null,hi:null,notes:r.notes,insufficient:!!r.insufficient};
  const avg=r.p.reduce((a,x,i)=>a+x*S[i],0);return{p:r.p,avg,hi:r.p[3]+r.p[4]+r.p[5],notes:r.notes}}
 
 function exOf(s){return s&&+s.ex>0?+s.ex:(s&&+s.rate>0?Math.round(100/s.rate*1000)/1000:null)}
@@ -3784,7 +3787,7 @@ function isBud(mid){return !!BUD[mid]}
 function budCnt(st,k){const v=(st&&st.v)||{};const a=v[k],b=v[k+'_s'];if(a===''||a==null)return null;return Math.max(0,(+a||0)-(+b||0))}
 function budAutoOf(mid,st,stores){const mo=money(st,stores||[]);const G=useG(st);return{G:G>0?G:null,big:budCnt(st,'big'),reg:budCnt(st,'reg'),diff:mo.diff!=null&&isFinite(mo.diff)?mo.diff:null}}
 function budPick(mid,st,stores){const a=budAutoOf(mid,st,stores),m=st.bud||{};const n=k=>{if(m[k]!=null&&String(m[k]).trim()!==''){const x=+z2h(String(m[k]).trim());return isFinite(x)?x:null}return a[k]};return{G:n('G'),big:n('big'),reg:n('reg'),diff:n('diff'),auto:a}}
-function budRev(mid,inp){const B=BUD[mid];if(!B||!inp)return null;const G=+inp.G,big=+inp.big,reg=+inp.reg,diff=+inp.diff;
+function budRev(mid,inp){const B=BUD[mid];if(!B||!inp||[inp.G,inp.big,inp.reg,inp.diff].some(x=>x==null||x===''))return null;const G=+inp.G,big=+inp.big,reg=+inp.reg,diff=+inp.diff;
  if(!(G>0)||!isFinite(big)||big<0||!isFinite(reg)||reg<0||!isFinite(diff))return null;
  const other=big*B.big+reg*B.reg+3*(G/B.rep)+B.chePay*(G/B.che);
  const pay=(diff+G*3)-other;if(!(pay>0))return null;const n=pay/B.gPay;if(!(n>0))return null;const den=G/n;
@@ -3794,7 +3797,7 @@ function budLabel(r){return r&&isFinite(r.den)?'1/'+(Math.round(r.den*100)/100).
 function budFromEntry(e){if(!e||!isBud(e.mid))return null;const s=migrate(Object.assign({start:'',total:'',v:{},checks:{},y0:'',y1:'',sv0:'',sv1:'',hb0:'',hb1:'',out:'',invYen:''},e.st||{}));
  const G=e.G!=null&&e.G!==''?+e.G:useG(s);const big=budCnt(s,'big'),reg=budCnt(s,'reg');
  let diff=e.diff;if(diff==null||!isFinite(+diff))diff=money(s,[]).diff;
- return budRev(e.mid,{G,big:big==null?0:big,reg:reg==null?0:reg,diff})}
+ return budRev(e.mid,{G,big,reg,diff})}
 
 if(typeof module!=='undefined')module.exports={M,post,summary,useG,money,migrate,genId,budRev,budAutoOf,budPick,budFromEntry,BUD,isBud,budLabel};
 // ===== 内容フィンガープリント（id・保存時刻を除く全記録項目） =====
@@ -3935,9 +3938,9 @@ const DIMS={store:{l:'店舗',f:e=>String(e.store||'').trim()||'店舗未入力'
  dai:{l:'台番',f:e=>String(e.memo||'').trim()||'台番なし'}};
 // 回数＝打った日数（1日に何台でも1回）。平均は日数で割る。勝率はその日の合計収支がプラスの日。機械割＝(3×自分G＋差枚)÷(3×自分G)
 function anStats(list){const s={n:0,G:0,h:0,work:null,wy:null,aW:null,diff:null,yen:null,hi:null,avg:null,win:null,aH:null,aG:null,aD:null,aY:null,pay:null,ids:list.map(e=>e.id)};let hn=0,hs=0,an=0,as=0,pin=0,pout=0;const days=new Map();
- for(const e of list){const d=e.date||String(e.saved||'').slice(0,10);if(!days.has(d))days.set(d,{y:0,yn:0});const o=days.get(d);{const g=recG(e);s.G+=g;if(+e.hours>0)s.h+=+e.hours;if(e.diff!=null){s.diff=(s.diff||0)+e.diff;if(g>0){pin+=3*g;pout+=3*g+e.diff}}}if(e.yen!=null){s.yen=(s.yen||0)+e.yen;o.y+=e.yen;o.yn++}if(e.work!=null&&isFinite(+e.work))s.work=(s.work||0)+(+e.work);if(e.hi!=null){hn++;hs+=e.hi}if(e.avg!=null){an++;as+=e.avg}}
+ for(const e of list){const d=e.date||String(e.saved||'').slice(0,10);if(!days.has(d))days.set(d,{y:0,yn:0});const o=days.get(d);{const g=recG(e);s.G+=g;if(+e.hours>0){s.h+=+e.hours;if(e.yen!=null)s.yh=(s.yh||0)+ +e.hours}if(e.diff!=null){s.diff=(s.diff||0)+e.diff;if(g>0){pin+=3*g;pout+=3*g+e.diff}}}if(e.yen!=null){s.yen=(s.yen||0)+e.yen;o.y+=e.yen;o.yn++}if(e.work!=null&&isFinite(+e.work))s.work=(s.work||0)+(+e.work);if(e.hi!=null){hn++;hs+=e.hi}if(e.avg!=null){an++;as+=e.avg}}
  s.n=days.size;let wn=0,ww=0;for(const o of days.values())if(o.yn){wn++;if(o.y>0)ww++}
- s.hi=hn?hs/hn:null;s.avg=an?as/an:null;s.win=wn?ww/wn:null;if(s.n){s.aH=s.h/s.n;s.aG=s.G/s.n;s.aD=s.diff==null?null:s.diff/s.n;s.aY=s.yen==null?null:s.yen/s.n}s.pay=pin>0?pout/pin:null;s.wy=s.h>0&&s.yen!=null?s.yen/s.h:null;s.aW=s.n&&s.work!=null?s.work/s.n:null;return s}
+ s.hi=hn?hs/hn:null;s.avg=an?as/an:null;s.win=wn?ww/wn:null;if(s.n){s.aH=s.h/s.n;s.aG=s.G/s.n;s.aD=s.diff==null?null:s.diff/s.n;s.aY=s.yen==null?null:s.yen/s.n}s.pay=pin>0?pout/pin:null;s.wy=s.yh>0&&s.yen!=null?s.yen/s.yh:null;s.aW=s.n&&s.work!=null?s.work/s.n:null;return s}
 const f1=x=>x==null?'-':x.toFixed(1),n0=x=>x==null?'-':Math.round(x).toLocaleString(),sgr=x=>x==null?'-':sg(Math.round(x));
 function anGroup(list,dims){const g=new Map();for(const e of list){const ks=dims.map(d=>DIMS[d].f(e));if(ks.some(k=>k==null))continue;const key=ks.join('\u0001');if(!g.has(key))g.set(key,{dims,ks,list:[]});g.get(key).list.push(e)}
  return[...g.values()].map(x=>({...x,label:x.ks.map((k,i)=>DIMS[dims[i]].show?DIMS[dims[i]].show(k):k).join('×'),mid:dims.includes('mach')?x.ks[dims.indexOf('mach')]:null,s:anStats(x.list)}))}
@@ -4006,8 +4009,8 @@ function svgLine(pts,o){if(o&&o.zero&&pts.length&&pts[0].v!=null&&pts[0].v!==0)p
 let cgBare=false;window.cgTap=e=>{cgBare=!cgBare;const w=document.getElementById('cumG');if(w)w.classList.toggle('bare',cgBare);const n=document.getElementById('cumN');if(n)n.style.visibility=cgBare?'hidden':''};
 
 // ===== r75：日別集計（収支管理の日別集計と同じ定義）。打った日だけ。24日集計＝その日を含む打った日24日分。RSI＝勝ち合計÷(勝ち合計＋|負け合計|)×100（24日分）
-function ddAgg(L){const a={n:0,h:0,G:0,yen:0,yn:0,d:0,dn:0,g3:0,gd:0,w:0,wn:0};for(const e of L){a.n++;if(+e.hours>0)a.h+=+e.hours;{const g=recG(e);a.G+=g;if(e.yen!=null&&isFinite(e.yen)){a.yen+=+e.yen;a.yn++}if(e.diff!=null&&isFinite(e.diff)){a.d+=+e.diff;a.dn++;if(g>0){a.g3+=3*g;a.gd+=+e.diff}}}if(e.work!=null&&isFinite(e.work)){a.w+=+e.work;a.wn++}}
- return{n:a.n,h:a.h,G:a.G,yen:a.yn?a.yen:null,d:a.dn?a.d:null,w:a.wn?a.w:null,wh:a.h>0&&a.yn?a.yen/a.h:null,pay:a.g3>0?(a.g3+a.gd)/a.g3*100:null,_a:a}}
+function ddAgg(L){const a={n:0,h:0,yh:0,G:0,yen:0,yn:0,d:0,dn:0,g3:0,gd:0,w:0,wn:0};for(const e of L){a.n++;if(+e.hours>0){a.h+=+e.hours;if(e.yen!=null)a.yh+=+e.hours}{const g=recG(e);a.G+=g;if(e.yen!=null&&isFinite(e.yen)){a.yen+=+e.yen;a.yn++}if(e.diff!=null&&isFinite(e.diff)){a.d+=+e.diff;a.dn++;if(g>0){a.g3+=3*g;a.gd+=+e.diff}}}if(e.work!=null&&isFinite(e.work)){a.w+=+e.work;a.wn++}}
+ return{n:a.n,h:a.h,G:a.G,yen:a.yn?a.yen:null,d:a.dn?a.d:null,w:a.wn?a.w:null,wh:a.yh>0&&a.yn?a.yen/a.yh:null,pay:a.g3>0?(a.g3+a.gd)/a.g3*100:null,_a:a}}
 function ddPage(data,KD){const m=new Map();for(const e of data){const d=e.date||String(e.saved||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))continue;if(!m.has(d))m.set(d,[]);m.get(d).push(e)}
  const D=[...m.entries()].sort((a,b)=>a[0]<b[0]?-1:1).map(([date,list])=>({date,list}));if(!D.length)return'<div class="card"><p class="note">条件に合うデータがありません</p></div>';
  const L=D.map((o,i)=>{const w=i>=23?D.slice(i-23,i+1):null,c=ddAgg(o.list);let t=null,rsi=null;if(w){t=ddAgg(w.flatMap(q=>q.list));let W=0,Ls=0;for(const q of w){const y=ddAgg(q.list).yen||0;if(y>0)W+=y;else Ls+=-y}rsi=W+Ls>0?W/(W+Ls)*100:null}return{date:o.date,c,t,rsi}});
@@ -4056,7 +4059,7 @@ function anDetailHtml(D){const m=M[D.mid];if(!m)return'';const ids=new Set(D.ids
   for(const[k,x]of Object.entries(s.checks||{}))ck[k]=(ck[k]||0)+(+x||0)}
  const cst={total:String(G),start:'0',gmode:'mine',v,checks:ck},sm=summary(m,cst),st0=anStats(list);
  let o=`<h1 style="margin-top:10px">${thumb(D.mid,32)} ${esc(D.label)}</h1><div class="card"><h2>合算データ</h2><p class="note">${list.length}件・自分のG合計 ${G.toLocaleString()}G・差枚 <span${pc(st0.diff)}>${st0.diff==null?'-':sg(st0.diff)}</span>・収支 <span${pc(st0.yen)}>${st0.yen==null?'-':sg(st0.yen)+'円'}</span></p>`;
- if(!sm.p)o+='<div class="warn">示唆が矛盾していて残る設定がありません</div>';else{const mx=Math.max(...sm.p);o+=sm.p.map((x,i)=>`<div class="row"><label style="flex:0 0 52px">設定${S[i]}</label><div class="bar"><div style="width:${(x*100).toFixed(1)}%${x>=mx-1e-12?';background:#ff9f2e':''}"></div></div><span>${(x*100).toFixed(1)}%</span></div>`).join('')+`<p><b>期待設定：${sm.avg.toFixed(2)}</b>　設定4以上：${(sm.hi*100).toFixed(1)}%</p>`}
+ if(!sm.p)o+='<div class="warn">示唆が矛盾していて残る設定がありません</div>';else{const mx=Math.max(...sm.p);o+=sm.p.map((x,i)=>`<div class="row"><label style="flex:0 0 52px">設定${S[i]}</label><div class="bar"><div style="width:${(x*100).toFixed(1)}%${x>=mx-1e-12?';background:#ff9f2e':''}"></div></div><span>${(x*100).toFixed(1)}%</span></div>`).join('')+`<p><b>期待設定：${sm.avg.toFixed(2)}</b>　設定4以上：${(sm.hi*100).toFixed(1)}%（モデル上の推定確率。各判別要素が独立という前提で、実際の投入率ではありません）</p>`}
  const near=(arr,val)=>{if(val==null||!isFinite(val))return-1;let b=0;arr.forEach((x,i)=>{if(x!=null&&(arr[b]==null||Math.abs(x-val)<Math.abs(arr[b]-val)))b=i});return b};const rows=[];
  for(const e of m.els){if(e.t==='rate'){const c=v[e.k];const me=c>0&&G?G/c:null;rows.push([e.l+(c!=null?'（'+c+'回）':''),e.d.map(x=>x==null?'-':'1/'+x),me?'1/'+(Math.round(me*10)/10):'-',near(e.d,me)])}
   else if(e.t==='pct'){const n=v[e.k+'_n'],k=v[e.k+'_k'];const me=n?k/n*100:null;rows.push([e.l+(n?'（'+k+'/'+n+'）':''),e.p.map(x=>x==null?'-':x+'%'),me!=null?(Math.round(me*10)/10)+'%':'-',near(e.p,me)])}
@@ -4225,23 +4228,23 @@ function update(){const m=curM(),G=useG(st),tot=+st.total||0,start=+st.start||0;
   x+=RW('使用貯メダル',mo.any?YM(yOf(mo.usv),mo.usv):'-');
   x+=RW('使用持ちメダル',mo.any?YM(yOf(mo.uhb),mo.uhb):'-');
   x+=RW('回収',out==null?'-':YM(yOf(out),out));
-  x+=RW('収支',mo.any?YM(dY,dN,1):'-',mo.any?dN:null);
-  {const a=hok&&dY!=null?dY/h:null,b=hok&&dN!=null?dN/h:null;x+=RW('時給',a==null&&b==null?'-':YM(a,b,1),a??b)}
+  x+=RW('収支',mo.any?YM(mo.yen,dN,1):'-',mo.any?dN:null); // 円収支は履歴保存と同じmo.yen（現金投資反映）
+  {const a=hok&&mo.yen!=null?mo.yen/h:null,b=hok&&dN!=null?dN/h:null;x+=RW('時給',a==null&&b==null?'-':YM(a,b,1),a??b)}
   x+=RW('機械割',pm==null?'-':pm.toFixed(1)+'%',pm==null?null:pm-100);
   x+=RW('貸出',mo.ex?`<small style="font-weight:normal">貸出${mo.lend}枚/1000円・交換${mo.ex}枚/100円（1枚${mo.rate.toFixed(2)}円）</small>`:'<small style="font-weight:normal">店舗設定（トップ画面）に店舗名を登録すると計算できます</small>');
   {const hh=st.tS&&endT()?hrs(st.tS,endT()):null;x+=RW('1時間あたりの回転数',hh>0&&playG(st)?(playG(st)/hh).toFixed(0)+'G/時間':'-')}
   x+=m.at?RW('通常回転数',(gm??0)+'G')+RW('総回転数',tg!=null?tg+'G':'-'):RW('総回転数',(gm??0)+'G');
   const ks=m.at?['xbig','xreg']:(m.els.some(e=>e.k==='big')?['big','reg']:null);
-  if(ks){const c=k=>st.v[k]!=null&&st.v[k]!==''?Math.max(0,(+st.v[k]||0)-(+st.v[k+'_s']||0)):0,b=c(ks[0]),r=c(ks[1]),g=gm||0,pr=n=>n>0&&g>0?'1/'+(g/n).toFixed(1):'-';
-   x+=[['BB',b],['RB',r],['合算',b+r]].map(([l,n])=>RW(l,`${n}回　${pr(n)}`)).join('')}
+  if(ks){const c=k=>st.v[k]!=null&&st.v[k]!==''?Math.max(0,(+st.v[k]||0)-(+st.v[k+'_s']||0)):null,b=c(ks[0]),r=c(ks[1]),g=gm||0,pr=n=>n>0&&g>0?'1/'+(g/n).toFixed(1):'-';
+   x+=[['BB',b],['RB',r],['合算',b==null||r==null?null:b+r]].map(([l,n])=>RW(l,n==null?'未入力':`${n}回　${pr(n)}`)).join('')}
   if(isBud(mid)){const br=budRev(mid,budPick(mid,st,stores()));x+=RW('ブドウ確率',budLabel(br));x+=RW('推定ブドウ',br?Math.round(br.n)+'回':'-')}
-  if(!m.free){const q=summary(m,st);x+=RW('設定判別',q.p?'推定設定 '+q.avg.toFixed(1):'-')+RW('456確率',q.p?(q.hi*100).toFixed(1)+'%':'-')}
+  if(!m.free){const q=summary(m,st);x+=RW('設定判別',q.p?'推定設定 '+q.avg.toFixed(1):q.insufficient?'判別データ不足':'-')+RW('456確率（モデル上の推定確率）',q.p?(q.hi*100).toFixed(1)+'%':q.insufficient?'判別データ不足':'-')}
   if(m.at&&!m.free){const T=terms(m,st.v,G,gm).out;x+='<p style="margin:10px 0 2px;font-weight:bold;font-size:.9em">数えた項目</p>'+(T.length?T.map(([e,k,g])=>RW(esc(e.l),`${k}回　${k>0&&g>0?'1/'+r1(g/k):'-'}`)).join(''):'<p class="note">まだありません</p>')}
   $('money').innerHTML=x}
  budPaint();if(m.free)return;const sm=summary(m,st);let o='';
- if(!sm.p)o=`<div class="warn">入力した示唆が矛盾していて、残る設定がありません。回数を見直してね。</div>`;
+ if(!sm.p)o=sm.insufficient?`<p class="note">判別データ不足：判別項目を入力すると、モデル上の推定確率を表示します。</p>`:`<div class="warn">入力した示唆が矛盾していて、残る設定がありません。回数を見直してね。</div>`;
  else{o=`<p class="note">計算G数：${G}G（自分の分＝現在−打ち始め）</p>`+(()=>{const mx=Math.max(...sm.p);return sm.p.map((x,i)=>`<div class="row"><label style="flex:0 0 52px">設定${S[i]}</label><div class="bar"><div style="width:${(x*100).toFixed(1)}%${x>=mx-1e-12?';background:#ff9f2e':''}"></div></div><span>${(x*100).toFixed(1)}%</span></div>`).join('')})()+
-  `<p><b>期待設定：${sm.avg.toFixed(2)}</b>　設定4以上：${(sm.hi*100).toFixed(1)}%</p>`}
+  `<p><b>期待設定：${sm.avg.toFixed(2)}</b>　設定4以上：${(sm.hi*100).toFixed(1)}%（モデル上の推定確率。各判別要素が独立という前提で、実際の投入率ではありません）</p>`}
  if(sm.notes.length)o+=`<p class="note">示唆メモ：${sm.notes.map(esc).join(' / ')}</p>`;{const W=terms(m,st.v,G,gMine(st)).warn;if(st.total!==''&&+st.start>+st.total)W.unshift(m.at?'打ち始め通常回転数が通常回転数より大きいです（通常時の項目は自分の分を計算から外します）':'打ち始め回転数が総回転数より大きいです');if(m.at&&st.ttotal!==''&&+st.tstart>+st.ttotal)W.unshift('打ち始め総回転数が総回転数より大きいので、機械割の実測を出しません');if(m.at)for(const k of['xbig','xreg'])if(st.v[k]!=null&&st.v[k+'_s']!=null&&+st.v[k+'_s']>+st.v[k])W.push('打ち始め'+k.slice(1).toUpperCase()+'が現在の回数より大きいです（記録のみ）');if(W.length)o=`<div class="warn">${W.map(esc).join('<br>')}</div>`+o}$('out').innerHTML=o;
  const rows=[];const near=(arr,val)=>{if(val==null||!isFinite(val))return-1;let b=0;arr.forEach((x,i)=>{if(x!=null&&(arr[b]==null||Math.abs(x-val)<Math.abs(arr[b]-val)))b=i});return b};
  const TT=new Map(terms(m,st.v,G,gMine(st)).out.map(x=>[x[0].k,x]));for(const e of m.els){if(e.t==='rate'){const t=TT.get(e.k),me=t&&t[1]>0?t[2]/t[1]:null;rows.push([e.l,e.d.map(x=>x==null?'-':'1/'+x),me?'1/'+r1(me):'-',near(e.d,me)])}

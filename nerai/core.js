@@ -32,7 +32,7 @@ function splitHead(p){if(p.length!==6)return null;const h=nz(p[0]).replace(/\s*�
 function normDate(s){s=nz(s);let m=s.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?/)||s.match(/^(\d{4})(\d{2})(\d{2})$/);
  if(!m)return null;const y=+m[1],mo=+m[2],d=+m[3];if(mo<1||mo>12||d<1||d>31)return null;
  const t=new Date(Date.UTC(y,mo-1,d));if(t.getUTCDate()!==d)return null;return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
-const num=s=>{s=nz(s).replace(/[,円G回]/g,'');if(s===''||s==='-')return 0;const v=Number(s);return Number.isFinite(v)?Math.round(v):NaN};
+const num=s=>{s=nz(s).replace(/[,円G回]/g,'');if(s===''||s==='-')return NaN;/*未入力は0回と区別*/const v=Number(s);return Number.isFinite(v)?Math.round(v):NaN};
 function splitLine(line,sep){if(sep==='\t')return line.split('\t');const out=[];let cur='',q=false;
  for(let i=0;i<line.length;i++){const c=line[i];if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
   else if(c==='"')q=true;else if(c===','){out.push(cur);cur=''}else cur+=c}out.push(cur);return out}
@@ -181,8 +181,8 @@ const AXES=['matsu','hi','you','all'];
 const stKeys=ax=>['zen','d2','d3','d6'].flatMap(w=>['g','gs'].map(m=>w+'_'+m+'_w'));
 // 標準指数の母集団：登録初日〜期間の最終日の全データ（1台1日を1件）
 // 全履歴でRB（BB）の合計が0の機種。その指数は出さない（50にしない）
-let ZC=new WeakMap();function zeroOf(rows,set){const sig=JSON.stringify(set.groups||{});let z=ZC.get(rows);if(z&&z.sig===sig)return z;const T=new Map();for(const r of rows){const g=groupOf(r.m,set);let a=T.get(g);if(!a)T.set(g,a={bb:0,rb:0,n:0});a.bb+=+r.bb||0;a.rb+=+r.rb||0;a.n++}
- z={sig,rb:new Set(),bb:new Set(),both:new Set()};for(const[g,a]of T){if(a.bb===0&&a.rb===0)z.both.add(g);else if(a.rb===0)z.rb.add(g);else if(a.bb===0)z.bb.add(g)}ZC.set(rows,z);return z}
+let ZC=new WeakMap();function zeroOf(rows,set,to){const sig=JSON.stringify(set.groups||{})+'|'+(to||'');let cm=ZC.get(rows);if(!cm)ZC.set(rows,cm=new Map());let z=cm.get(sig);if(z)return z;const T=new Map();for(const r of rows){if(to&&r.d>to)continue;const g=groupOf(r.m,set);let a=T.get(g);if(!a)T.set(g,a={bb:0,rb:0,n:0});a.bb+=+r.bb||0;a.rb+=+r.rb||0;a.n++}
+ z={sig,rb:new Set(),bb:new Set(),both:new Set()};for(const[g,a]of T){if(a.bb===0&&a.rb===0)z.both.add(g);else if(a.rb===0)z.rb.add(g);else if(a.bb===0)z.bb.add(g)}cm.set(sig,z);return z}
 // 外れ値の丸め（ウィンザー化）: 両端1%を端の値に置き換えてから平均・SDを取る（2026-12-02 幸輔と決定）
 function wstat(a){if(a.length<50)return stat(a);const s=a.slice().sort((x,y)=>x-y);const lo=s[Math.floor(0.01*(s.length-1))],hi=s[Math.ceil(0.99*(s.length-1))];return stat(a.map(x=>x<lo?lo:x>hi?hi:x))}
 // 縮小の強さK=1000回転で固定（2026-12-02 幸輔と決定）
@@ -190,9 +190,10 @@ function wstat(a){if(a.length<50)return stat(a);const s=a.slice().sort((x,y)=>x-
 // 低回転の縮小: 率を母集団平均へ回転数ぶんだけ寄せる（2026-12-02）
 const shr=(hits,g,st)=>{if(!st||st.m==null)return g>0?hits/g:0;const k=st.k||0;return g>0?(hits+k*st.m)/(g+k):st.m};
 function stdBase(rows,set,to){const rot={N:[],AT:[]};const L=rows.filter(r=>r.d<=to);
- for(const r of L)rot[typeOf(r.m,set)].push(r.g);const rs={N:wstat(rot.N),AT:wstat(rot.AT)};
- const pr={};for(const r of L){if(r.g<=0)continue;const t=dev(r.g,rs[typeOf(r.m,set)]);if(t<P.cmpHy)continue;const g=groupOf(r.m,set);const o=pr[g]||(pr[g]={rb:[],gs:[]});o.rb.push(r.rb/r.g);o.gs.push((r.bb+r.rb)/r.g)}
- const ps={};for(const g in pr){const rb=wstat(pr[g].rb),gs=wstat(pr[g].gs);rb.k=1000;gs.k=1000;ps[g]={rb,gs}};return{rot:rs,prob:ps,zr:zeroOf(rows,set)}}
+ for(const r of L)if(r.g!=null)rot[typeOf(r.m,set)].push(r.g);const rs={N:wstat(rot.N),AT:wstat(rot.AT)};
+ const pr={};for(const r of L){if(!(r.g>0)||r.bb==null||r.rb==null)continue;const t=dev(r.g,rs[typeOf(r.m,set)]);if(t<P.cmpHy)continue;const g=groupOf(r.m,set);const o=pr[g]||(pr[g]={rb:[],gs:[]});o.rb.push([r.rb,r.g]);o.gs.push([r.bb+r.rb,r.g])}
+ // 母集団も評価側と同じ低回転補正（K=1000）を通してから平均・SDを取る。補正先は生率の平均
+ const ps={};for(const g in pr){const mk=a=>{const raw=a.map(([h,gg])=>h/gg),m0=stat(raw).m,st={m:m0,k:1000};const w=wstat(a.map(([h,gg])=>shr(h,gg,st)));w.k=1000;return w};ps[g]={rb:mk(pr[g].rb),gs:mk(pr[g].gs)}};return{rot:rs,prob:ps,zr:zeroOf(rows,set,to)}}
 // 確率指数：RB・合算のうち出せるものだけで（RB無し機種は合算だけ）
 function idx(rT,rbT,gsT,okT){if(rT==null||(rbT==null&&gsT==null))return{p:null,t:null};const p=rbT==null?gsT:gsT==null?rbT:Math.round(rbT*P.wRb+gsT*(1-P.wRb));const w=P.wRot+P.wPr+(okT!=null?P.wOk:0);return{p,t:w>0?Math.round((rT*P.wRot+p*P.wPr+(okT!=null?okT*P.wOk:0))/w):null}}
 // 合格（○）の判定：index から setOk で渡す
@@ -220,17 +221,17 @@ const topFn=vals=>{const s=vals.slice().sort((a,b)=>b-a);const n=s.length;return
 function finalize(G,B,base,HS){
  for(const o of G.values()){const sb=base.rot[o.typ],pb=base.prob[o.g]||{};const zr=base.zr||{rb:new Set(),both:new Set()};const noRb=zr.rb.has(o.g)||zr.both.has(o.g),noGs=zr.both.has(o.g);o.taiL=[...o.tai.values()];o.stL=[...o.st.values()];
   for(const L of[o.taiL,o.stL]){
-   for(const u of L){const nd=o.cal[u.v]||0;u.typ=o.typ;u.ratio=nd?u.cnt/nd:0;u.avg=u.g/u.cnt;u.rbR=u.g>0?u.rb/u.g:0;u.gsR=u.g>0?(u.bb+u.rb)/u.g:0;u.okR=u.cnt?u.okN/u.cnt:0}
+   for(const u of L){const nd=o.cal[u.v]||0;u.typ=o.typ;u.ratio=nd?u.cnt/nd:0;u.avg=u.g/u.cnt;u.rbR=u.g>0?shr(u.rb,u.g,pb.rb):null;u.gsR=u.g>0?shr(u.bb+u.rb,u.g,pb.gs):null;u.okR=u.cnt?u.okN/u.cnt:0}
    const pool=L.filter(u=>!has(B.ratio)||u.ratio*100>=+B.ratio);const inP=new Set(pool);
    const sg=stat(pool.map(u=>u.avg));
    // RB・合算は回転55で絞らず、件数/割合ボーダー後の全台を母集団にする
-   const s1={rb:stat(pool.map(u=>u.rbR)),gs:stat(pool.map(u=>u.gsR))};const sok=stat(pool.map(u=>u.okR));
-   const val={g:u=>u.avg,rb:u=>u.rbR,gs:u=>u.gsR};const sp={},dp={};
-   for(const m in val){sp[m]=topFn(pool.map(val[m]));const bv=new Map();for(const u of pool){let a=bv.get(u.v);if(!a)bv.set(u.v,a=[]);a.push(val[m](u))}dp[m]=new Map([...bv].map(([v,a])=>[v,topFn(a)]))}
-   for(const u of L){const a=[dev(u.avg,sg),noRb?null:dev(u.rbR,s1.rb),noGs?null:dev(u.gsR,s1.gs)];const ok1=dev(u.okR,sok);const i1=idx(...a,ok1);u.tk={g:a[0],rb:a[1],gs:a[2],ok:ok1,p:i1.p,t:i1.t};
-    const b=[dev(u.avg,sb),noRb?null:dev(u.rbR,pb.rb),noGs?null:dev(u.gsR,pb.gs)];const ok2=HS&&HS.n&&(!has(B.ratio)||u.ratio*100+1e-9>=+B.ratio)?dev(u.okR,HS):null;const i2=idx(...b,ok2);u.hy={g:b[0],rb:b[1],gs:b[2],ok:ok2,p:i2.p,t:i2.t};
+   const s1={rb:stat(pool.map(u=>u.rbR).filter(x=>x!=null)),gs:stat(pool.map(u=>u.gsR).filter(x=>x!=null))};const sok=stat(pool.map(u=>u.okR));
+   const val={g:u=>u.avg,rb:u=>u.rbR,gs:u=>u.gsR};/*rbR/gsRは補正済み率（母集団・評価で共通）*/const sp={},dp={};
+   for(const m in val){sp[m]=topFn(pool.map(val[m]).filter(x=>x!=null));const bv=new Map();for(const u of pool){if(val[m](u)==null)continue;let a=bv.get(u.v);if(!a)bv.set(u.v,a=[]);a.push(val[m](u))}dp[m]=new Map([...bv].map(([v,a])=>[v,topFn(a)]))}
+   for(const u of L){const a=[dev(u.avg,sg),noRb?null:dev(u.rbR,s1.rb),noGs?null:dev(u.gsR,s1.gs)];const ok1=dev(u.okR,sok);const i1=idx(...a,ok1);u.tk={g:a[0],rb:a[1],gs:a[2],ok:ok1,p:i1.p,t:i1.t,noRb,noGs};
+    const b=[dev(u.avg,sb),noRb?null:dev(u.rbR,pb.rb),noGs?null:dev(u.gsR,pb.gs)];const ok2=HS&&HS.n&&(!has(B.ratio)||u.ratio*100+1e-9>=+B.ratio)?dev(u.okR,HS):null;const i2=idx(...b,ok2);u.hy={g:b[0],rb:b[1],gs:b[2],ok:ok2,p:i2.p,t:i2.t,noRb,noGs};
     u.tt=u.hy.t;
-    if(inP.has(u)){u.sp={};u.dp={};for(const m in val){u.sp[m]=sp[m](val[m](u));u.dp[m]=dp[m].get(u.v)(val[m](u))}}else{u.sp=null;u.dp=null}
+    if(inP.has(u)){u.sp={};u.dp={};for(const m in val){u.sp[m]=val[m](u)==null?null:sp[m](val[m](u));u.dp[m]=val[m](u)==null||!dp[m].get(u.v)?null:dp[m].get(u.v)(val[m](u))}}else{u.sp=null;u.dp=null}
     u.auto=judge(u,B,o.g)}}}
  return G}
 let AFM=new WeakMap();
@@ -256,7 +257,7 @@ function judge(u,B,grp){let any=false;const chk=(v,f)=>{if(!has(v))return true;a
   &&[['g',Bg],['rb',Br],['gs',Bs]].every(([k,b])=>chk(b.sp,v=>u.sp&&u.sp[k]!=null&&u.sp[k]<=v+EPS)&&chk(b.dp,v=>u.dp&&u.dp[k]!=null&&u.dp[k]<=v+EPS))
   &&chk(mc.rb,v=>u.rb>0&&u.g/u.rb<=v+EPS)&&chk(mc.gs,v=>u.bb+u.rb>0&&u.g/(u.bb+u.rb)<=v+EPS);
  // 全軸だけ：指数合格ライン（店舗機種・標準）。同じ種類はどれか1本、両方あれば両方の種類で合格
- let lok=true;const AL=B.allL;if(AL)for(const x of['tk','hy']){const Ls=AL[x]||[];if(Ls.length){any=true;if(!Ls.some(l=>['g','rb','gs','ok','t'].every(k=>!has(l[k])||(k!=='g'&&u[x]&&u[x][k]==null)||(u[x]&&u[x][k]!=null&&u[x][k]>=+l[k]))))lok=false}}
+ let lok=true;const AL=B.allL;if(AL)for(const x of['tk','hy']){const Ls=AL[x]||[];if(Ls.length){any=true;if(!Ls.some(l=>['g','rb','gs','ok','t'].every(k=>!has(l[k])||(u[x]&&u[x][k]==null&&((k==='rb'&&u[x].noRb)||(k==='gs'&&u[x].noGs)||(k==='t'&&u[x].noGs)))||(u[x]&&u[x][k]!=null&&u[x][k]>=+l[k]))))lok=false}}
  return any&&ok&&lok}
 // ===== 当日の数値表示（窓ごとの合計） =====
 function winIdx(rows,set){const by=new Map();
@@ -283,7 +284,7 @@ const NEAR=['zen','d2','d3','d6'];// 前日を含む期間
 // 1台1日ぶんの標準指数（回転・RB確率・合算確率・総合）。標準指数の母集団は to までの全データ
 let PBC=new WeakMap();
 function stdBaseAt(rows,set,to){let m=PBC.get(rows);if(!m)PBC.set(rows,m=new Map());let b=m.get(to);if(!b){if(m.size>40)m.clear();b=stdBase(rows,set,to);m.set(to,b)}return b}
-function rowIdx(r,set,base){const gr=groupOf(r.m,set),zr=base.zr||{rb:new Set(),both:new Set()};const pb=base.prob[gr]||{};const rT=dev(r.g,base.rot[typeOf(r.m,set)]);const rbT=zr.rb.has(gr)||zr.both.has(gr)?null:dev(shr(r.rb,r.g,pb.rb),pb.rb);const gsT=zr.both.has(gr)?null:dev(shr(r.bb+r.rb,r.g,pb.gs),pb.gs);const i=idx(rT,rbT,gsT);return{g:rT,rb:rbT,gs:gsT,p:i.p,t:i.t}}
+function rowIdx(r,set,base){const gr=groupOf(r.m,set),zr=base.zr||{rb:new Set(),both:new Set()};const pb=base.prob[gr]||{};const noRb=zr.rb.has(gr)||zr.both.has(gr),noGs=zr.both.has(gr);const rT=r.g==null?null:dev(r.g,base.rot[typeOf(r.m,set)]);const rbT=noRb||r.rb==null||!(r.g>0)?null:dev(shr(r.rb,r.g,pb.rb),pb.rb);const gsT=noGs||r.bb==null||r.rb==null||!(r.g>0)?null:dev(shr(r.bb+r.rb,r.g,pb.gs),pb.gs);const i=idx(rT,rbT,gsT);return{g:rT,rb:rbT,gs:gsT,p:i.p,t:i.t,noRb,noGs}}
 const PREV_BORDER=55;
 // 前日（date の前の日）の回転・RB・合算の指数のうち一番低い値。台番→値（どれかの指数がないと null）。前日のデータがない台は入らない。55以上＝3つともが55以上
 function prevStd(rows,set,store,date){const pv=addDay(date,-1);const m=new Map();const R=storeRows(rows,store).filter(r=>r.d===pv);if(!R.length)return m;const base=stdBaseAt(rows,set,pv);for(const r of R){const x=rowIdx(r,set,base);m.set(String(r.t),x.g==null||x.rb==null||x.gs==null?null:Math.min(x.g,x.rb,x.gs))}return m}

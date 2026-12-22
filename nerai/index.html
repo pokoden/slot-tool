@@ -148,7 +148,7 @@ document.addEventListener('focusin',ev=>{const e=ev.target;if(!isN(e))return;fe=
 document.addEventListener('click',ev=>{const e=ev.target;if(e!==fe||Date.now()-ft>500)return;fe=null;toEnd(e)},true);
 let se=null;document.addEventListener('focusin',ev=>{if(isN(ev.target))se=ev.target},true);document.addEventListener('selectionchange',()=>{const e=se;if(!e||document.activeElement!==e||Date.now()-ft>500)return;se=null;toEnd(e)})})();
 </script>
-<script src="core.js?v=109"></script><script src="auto.js?v=105"></script>
+<script src="core.js?v=110"></script><script src="auto.js?v=105"></script>
 <script src="layouts.js?v=1"></script>
 <script src="check.js?v=2"></script>
 <script>
@@ -409,7 +409,8 @@ const lnOn=(p,i)=>!!p&&(i===0?p.on!==false:p.on===true);
 const lnNum=v=>v===''||v==null||!isFinite(+v)?null:+v;
 const LNK=['g','rb','gs','ok','t'];
 const lnUse=a=>(Array.isArray(a)?a:[]).map((p,i)=>lnOn(p,i)?{g:lnNum(p.g),rb:lnNum(p.rb),gs:lnNum(p.gs),ok:lnNum(p.ok),t:lnNum(p.t)}:null).filter(l=>l&&LNK.some(k=>l[k]!=null));
-const lnOk=(ix,l)=>!!ix&&LNK.every(k=>l[k]==null||(ix[k]!=null?ix[k]>=l[k]:k!=='g'));
+// 指数が無い項目は、機種仕様上存在しない場合（noRb/noGs）だけ飛ばす。データ不足は保留＝不合格扱い
+const lnOk=(ix,l)=>!!ix&&LNK.every(k=>l[k]==null||(ix[k]!=null?ix[k]>=l[k]:(k==='rb'&&ix.noRb)||(k==='gs'&&ix.noGs)||(k==='t'&&ix.noGs)));
 const lnPass=(tk,hy,LT,LH)=>{if(!LT.length&&!LH.length)return false;return(!LT.length||LT.some(l=>lnOk(tk,l)))&&(!LH.length||LH.some(l=>lnOk(hy,l)))};
 // 1台1日（日別集計・項目別集計・当日）：店舗機種指数がないので標準ラインだけで見る
 const okHy=x=>{const L=lnUse(npObj().pass);return!!L.length&&L.some(l=>lnOk(x,l))};
@@ -418,8 +419,8 @@ const okL=(x,p)=>!!x&&!!p&&x.g!=null&&x.gs!=null&&x.g>=p.g&&(x.rb==null||x.rb>=p
 // 日別集計・項目別集計の合格：共通指数合格ラインのチェックが入った標準ラインをぜんぶ満たす（空欄は0、RB指数がない機種はRBを見ない）
 const okRow=(r,set,base)=>okHy(NC.rowIdx(r,set,base));
 let TKC=null;function tkRowIdx(r,set){const sig=JSON.stringify(NC.getP());if(!TKC||TKC.r!==S.rows||TKC.sig!==sig){const M=new Map();for(const q of S.rows){const k=q.s+'|'+NC.groupOf(q.m,set);let a=M.get(k);if(!a)M.set(k,a=[]);a.push(q)}
-  const st=new Map();for(const[k,L]of M){const sg=NC.stat(L.map(q=>q.g));const hi=L.filter(q=>q.g>0);st.set(k,{g:sg,rb:NC.stat(hi.map(q=>q.rb/q.g)),gs:NC.stat(hi.map(q=>(q.bb+q.rb)/q.g))})}TKC={r:S.rows,sig,st}}
- const gr=NC.groupOf(r.m,set),x=TKC.st.get(r.s+'|'+gr);if(!x)return null;const z=NC.zeroOf(S.rows,set);return{g:NC.dev(r.g,x.g),rb:z.rb.has(gr)||z.both.has(gr)?null:NC.dev(r.g>0?r.rb/r.g:0,x.rb),gs:z.both.has(gr)?null:NC.dev(r.g>0?(r.bb+r.rb)/r.g:0,x.gs)}}
+  const st=new Map();for(const[k,L]of M){const sg=NC.stat(L.map(q=>q.g));const hi=L.filter(q=>q.g>0);const mk=f=>{const raw=hi.map(q=>f(q)/q.g),m0=NC.stat(raw).m;return NC.stat(hi.map(q=>(f(q)+1000*m0)/(q.g+1000)))};st.set(k,{g:sg,rb:mk(q=>q.rb),gs:mk(q=>q.bb+q.rb)})}TKC={r:S.rows,sig,st}}
+ const gr=NC.groupOf(r.m,set),x=TKC.st.get(r.s+'|'+gr);if(!x)return null;const z=NC.zeroOf(S.rows,set);const noRb=z.rb.has(gr)||z.both.has(gr),noGs=z.both.has(gr);const shr=(h,st)=>r.g>0?(h+1000*st.m)/(r.g+1000):null;return{g:NC.dev(r.g,x.g),rb:noRb||r.rb==null?null:NC.dev(shr(r.rb,x.rb),x.rb),gs:noGs||r.bb==null||r.rb==null?null:NC.dev(shr(r.bb+r.rb,x.gs),x.gs),noRb,noGs}}
 const ciH=(c,n)=>n==null?'':String(n);const IB='#cfe8ff';
 // 当日用総合指数（回転＋確率のみ。合格は入れない）。配分は wTouRot / wTouPr
 function touTot(ix){if(!ix||ix.g==null)return null;const v=NPV();const p=ix.p!=null?ix.p:(ix.rb==null?ix.gs:ix.gs==null?ix.rb:Math.round(ix.rb*v.wRb+ix.gs*(1-v.wRb)));
