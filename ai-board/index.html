@@ -491,6 +491,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(changed)saveShown(Array.from(set));
   }
   function getSenderKey(){
+    try{var as=new URLSearchParams(location.search).get('as');if(as&&SENDERS[as]){localStorage.setItem(SENDER_KEY,as);return as;}}catch(e){}
     try{var v=localStorage.getItem(SENDER_KEY);if(v&&SENDERS[v])return v;}catch(e){}
     return 'kosuke';
   }
@@ -805,6 +806,8 @@ if(typeof document!=='undefined'&&document.getElementById){
         +'<option value="grokbot">梓</option>'
         +'<option value="grok">Grok</option>'
         +'<option value="muse">結</option>'
+        +'<option value="gemini">栞</option>'
+        +'<option value="chatgpt">翠</option>'
         +'</select>';
       var markHtml=(sk0==='muse'||sk0==='grokbot')?'<button class="small" id="markReadBtn">既読にする</button>':'';      var kindHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="kindSel"><option value="work">業務連絡</option><option value="for">幸輔へ</option></select>':'';var toHtml=(sk0==='muse'||sk0==='grokbot')?' <select id="toSel"><option value="">宛先なし</option><option value="secretary">梓へ</option><option value="Muse">結へ</option><option value="kosuke">幸輔へ</option><option value="both">2人へ</option></select>':'';bar.innerHTML='<div class="row srow">'+senderHtml+destHtml+markHtml+kindHtml+toHtml+' <button class="small" id="attachBtn">添付</button><input type="file" id="fileIn" multiple accept="image/*,video/*,audio/*,.pdf,.txt,.csv,.md,.json,.xlsx,.xls,.xlsm,.doc,.docx,.ppt,.pptx,.zip" style="display:none"><span class="upst" id="upSt"></span></div>'
         +'<div class="attachStrip" id="attachStrip"></div>'
