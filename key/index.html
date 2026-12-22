@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>キー</title>
+<meta name="apple-mobile-web-app-title" content="キー">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4f6f8">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;background:#f4f6f8;color:#222;line-height:1.55;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #ddd;padding-top:env(safe-area-inset-top,0px)}
+.hbar{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:12px}
+h1{font-size:20px;margin:0;flex:1}
+main{max-width:640px;margin:0 auto;padding:14px 12px calc(28px + env(safe-area-inset-bottom,0px))}
+.card{background:#fff;border:1px solid #e1e5ea;border-radius:14px;padding:16px;margin:0 0 12px}
+.card h2{font-size:18px;margin:0 0 8px}
+.note{color:#555;font-size:14px}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 5px}
+input,select,textarea{width:100%;font-size:16px;padding:11px;border:1px solid #c9d0d8;border-radius:10px;background:#fff;color:#222;font-family:inherit}
+textarea{min-height:76px;resize:vertical}
+button{font-size:15px;padding:9px 14px;border-radius:999px;border:1px solid #c9d0d8;background:#fff;color:#222;cursor:pointer}
+button.pri{background:#06c755;border-color:#06c755;color:#fff;font-weight:700}
+button.danger{color:#c81e1e;border-color:#efb3b3}
+button.small{font-size:13px;padding:6px 10px}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.err{color:#c81e1e;min-height:22px;font-size:14px;margin-top:8px;white-space:pre-wrap}
+.ok{color:#087f3d;min-height:22px;font-size:14px;margin-top:8px}
+.chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;-webkit-overflow-scrolling:touch}
+.chip{flex:0 0 auto}
+.chip.on{background:#222;color:#fff;border-color:#222;font-weight:700}
+.genre{font-size:15px;font-weight:800;margin:18px 2px 8px}
+.item{background:#fff;border:1px solid #e1e5ea;border-radius:14px;padding:13px;margin:0 0 10px}
+.item h3{font-size:17px;margin:0 0 3px;word-break:break-word}
+.meta{font-size:13px;color:#666;word-break:break-all}
+.value{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;background:#f4f6f8;border-radius:9px;padding:9px;margin:9px 0;word-break:break-all;white-space:pre-wrap}
+.item .note{white-space:pre-wrap;word-break:break-word}
+.hidden{display:none!important}
+.toolbar{display:flex;gap:8px;margin:0 0 10px}
+.toolbar input{flex:1}
+@media (prefers-color-scheme:dark){
+ body{background:#15181c;color:#f2f2f2}header,.card,.item{background:#20242a;border-color:#343a43}
+ input,select,textarea,button{background:#20242a;color:#f2f2f2;border-color:#454d58}
+ .note,.meta{color:#b8bec7}.value{background:#15181c}.chip.on{background:#f2f2f2;color:#15181c;border-color:#f2f2f2}
+}
+</style>
+</head>
+<body>
+<header><div class="hbar"><h1>キー</h1><button id="lockBtn" class="small hidden">閉じる</button></div></header>
+<main>
+<section id="setup" class="card hidden">
+<h2>最初の設定</h2>
+<p class="note">キー専用の非公開リポジトリ <b>pokoden/key-vault</b> だけに使えるトークンを入れてね。トークンはこのiPhoneの中だけに保存するよ。</p>
+<label for="tokenInput">キー専用トークン</label>
+<input id="tokenInput" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="トークンを貼り付け">
+<div class="row" style="margin-top:14px"><button id="saveToken" class="pri">保存して次へ</button></div>
+<div id="setupErr" class="err"></div>
+</section>
+
+<section id="unlock" class="card hidden">
+<h2>合言葉で開く</h2>
+<p class="note">中身は暗号化して保存してあるよ。合言葉はこの画面を開いている間だけ使うよ。</p>
+<form id="unlockForm" autocomplete="on">
+<label for="vaultUser">名前</label>
+<input id="vaultUser" name="username" type="text" value="kosuke-key-vault" autocomplete="username" readonly>
+<label for="vaultPass">合言葉</label>
+<input id="vaultPass" name="password" type="password" autocomplete="current-password" placeholder="合言葉">
+<div id="confirmWrap" class="hidden">
+<label for="vaultPass2">合言葉をもう一度</label>
+<input id="vaultPass2" type="password" autocomplete="new-password" placeholder="新しい金庫を作る時だけ">
+<p class="note">まだ金庫が無いみたい。合言葉を決めて、新しい金庫を作るよ。</p>
+</div>
+<div class="row" style="margin-top:14px">
+<button id="unlockBtn" class="pri" type="submit">開く</button>
+<button id="changeToken" type="button">トークンを変える</button>
+</div>
+</form>
+<div id="unlockErr" class="err"></div>
+</section>
+
+<section id="app" class="hidden">
+<div class="toolbar">
+<input id="search" type="search" placeholder="名前・ジャンル・メモで探す">
+<button id="addBtn" class="pri">追加</button>
+</div>
+<div id="chips" class="chips"></div>
+<div id="status" class="ok"></div>
+<div id="list"></div>
+<div class="card">
+<h2>設定</h2>
+<div class="row">
+<button id="changeToken2">トークンを変える</button>
+<button id="downloadEnc">暗号化ファイルを保存</button>
+</div>
+<p class="note">5分操作しないと自動で閉じるよ。</p>
+</div>
+</section>
+
+<section id="editor" class="card hidden">
+<h2 id="editorTitle">追加</h2>
+<label for="fGenre">ジャンル</label>
+<input id="fGenre" list="genreList" placeholder="例：GitHub・トークン">
+<datalist id="genreList"></datalist>
+<label for="fName">名前</label>
+<input id="fName" placeholder="例：GitHubトークン">
+<label for="fUser">ID・ユーザー名</label>
+<input id="fUser" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="無ければ空でいいよ">
+<label for="fValue">キー・パスワード</label>
+<textarea id="fValue" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="値を貼り付け"></textarea>
+<label for="fUrl">URL</label>
+<input id="fUrl" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="無ければ空でいいよ">
+<label for="fNote">メモ</label>
+<textarea id="fNote" placeholder="用途や置き場所など"></textarea>
+<div class="row" style="margin-top:14px">
+<button id="saveItem" class="pri">暗号化して保存</button>
+<button id="cancelEdit">やめる</button>
+<button id="deleteItem" class="danger hidden">削除</button>
+</div>
+<div id="editErr" class="err"></div>
+</section>
+</main>
+<script>
+(function(){
+'use strict';
+var REPO='pokoden/key-vault';
+var FILE='vault.enc';
+var API='https://api.github.com/repos/'+REPO+'/contents/'+FILE;
+var TOKEN_KEY='key-vault-token-v1';
+var GENRES=['GitHub・トークン','AI・APIキー','サイトログイン','アプリ・金庫','通信・生活','その他'];
+var token=localStorage.getItem(TOKEN_KEY)||'';
+var passphrase=null;
+var vaultSha=null;
+var vaultMeta=null;
+var data=null;
+var editingId=null;
+var filterGenre='全部';
+var shown={};
+var lockTimer=null;
+var creating=false;
+
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function show(id){['setup','unlock','app','editor'].forEach(function(x){$(x).classList.toggle('hidden',x!==id)});$('lockBtn').classList.toggle('hidden',!(id==='app'||id==='editor'))}
+function b64ToBytes(s){var bin=atob(String(s).replace(/\s/g,''));var a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a}
+function bytesToB64(a){var s='';for(var i=0;i<a.length;i+=32768)s+=String.fromCharCode.apply(null,a.subarray(i,i+32768));return btoa(s)}
+function utf8ToB64(s){return bytesToB64(new TextEncoder().encode(s))}
+function b64ToUtf8(s){return new TextDecoder().decode(b64ToBytes(s))}
+function headers(){return {'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'}}
+function touch(){clearTimeout(lockTimer);if(data)lockTimer=setTimeout(lock,5*60*1000)}
+['click','keydown','touchstart'].forEach(function(ev){document.addEventListener(ev,touch,{passive:true})});
+document.addEventListener('visibilitychange',function(){if(document.hidden&&data){clearTimeout(lockTimer);lockTimer=setTimeout(lock,60*1000)}else touch()});
+
+async function fetchVault(){
+ var r=await fetch(API+'?ref=main',{cache:'no-store',headers:headers()});
+ if(r.status===404)return null;
+ if(!r.ok)throw new Error('金庫を読めなかったよ。トークンとリポジトリを確認してね。（'+r.status+'）');
+ var j=await r.json();
+ vaultSha=j.sha;
+ return JSON.parse(b64ToUtf8(j.content));
+}
+async function deriveKey(pw,meta,usage){
+ var base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64ToBytes(meta.salt),iterations:meta.iter,hash:meta.hash||'SHA-256'},base,{name:'AES-GCM',length:256},false,[usage]);
+}
+async function decryptVault(enc,pw){
+ var key=await deriveKey(pw,enc,'decrypt');
+ var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(enc.iv)},key,b64ToBytes(enc.ct));
+ return JSON.parse(new TextDecoder().decode(pt));
+}
+async function encryptVault(obj,pw,meta){
+ var iv=crypto.getRandomValues(new Uint8Array(12));
+ var key=await deriveKey(pw,meta,'encrypt');
+ var ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+ return {version:1,salt:meta.salt,iter:meta.iter,hash:meta.hash||'SHA-256',iv:bytesToB64(iv),ct:bytesToB64(new Uint8Array(ct))};
+}
+async function saveVault(){
+ var enc=await encryptVault(data,passphrase,vaultMeta);
+ var body={message:'キー金庫を更新',content:utf8ToB64(JSON.stringify(enc)+'\n'),branch:'main'};
+ if(vaultSha)body.sha=vaultSha;
+ var r=await fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},headers()),body:JSON.stringify(body)});
+ if(!r.ok)throw new Error('保存できなかったよ。開き直して、もう一度試してね。（'+r.status+'）');
+ var j=await r.json();
+ vaultSha=j.content&&j.content.sha;
+ return enc;
+}
+function normalizeData(obj){
+ if(!obj||!Array.isArray(obj.items))return {version:1,items:[]};
+ obj.items=obj.items.map(function(x){return {id:x.id||makeId(),genre:x.genre||'その他',name:x.name||'',username:x.username||'',value:x.value||'',url:x.url||'',note:x.note||'',updatedAt:x.updatedAt||''}});
+ return obj;
+}
+function makeId(){return 'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,9)}
+function allGenres(){
+ var set={};GENRES.forEach(function(g){set[g]=1});
+ if(data)data.items.forEach(function(x){if(x.genre)set[x.genre]=1});
+ return Object.keys(set);
+}
+function render(){
+ var genres=['全部'].concat(allGenres());
+ $('chips').innerHTML=genres.map(function(g){return '<button class="chip'+(filterGenre===g?' on':'')+'" data-genre="'+esc(g)+'">'+esc(g)+'</button>'}).join('');
+ Array.prototype.forEach.call(document.querySelectorAll('[data-genre]'),function(b){b.onclick=function(){filterGenre=b.getAttribute('data-genre');render()}});
+ $('genreList').innerHTML=allGenres().map(function(g){return '<option value="'+esc(g)+'">'}).join('');
+ var q=$('search').value.trim().toLowerCase();
+ var items=data.items.filter(function(x){
+  if(filterGenre!=='全部'&&x.genre!==filterGenre)return false;
+  if(!q)return true;
+  return [x.genre,x.name,x.username,x.url,x.note].join(' ').toLowerCase().indexOf(q)>=0;
+ }).sort(function(a,b){return (a.genre+a.name).localeCompare(b.genre+b.name,'ja')});
+ if(!items.length){$('list').innerHTML='<div class="card"><h2>まだ何も無いよ</h2><p class="note">「追加」から、ジャンルと名前と値を入れてね。</p></div>';return}
+ var html='',last='';
+ items.forEach(function(x){
+  if(x.genre!==last){last=x.genre;html+='<div class="genre">'+esc(last)+'</div>'}
+  var isShown=!!shown[x.id];
+  html+='<article class="item"><h3>'+esc(x.name||'名前なし')+'</h3>';
+  if(x.username)html+='<div class="meta">ID：'+esc(x.username)+'</div>';
+  if(x.url)html+='<div class="meta"><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.url)+'</a></div>';
+  html+='<div class="value">'+esc(isShown?x.value:'••••••••••••')+'</div>';
+  if(x.note)html+='<p class="note">'+esc(x.note)+'</p>';
+  html+='<div class="row"><button class="small pri" data-copy="'+esc(x.id)+'">コピー</button>';
+  if(x.username)html+='<button class="small" data-copy-user="'+esc(x.id)+'">IDをコピー</button>';
+  html+='<button class="small" data-show="'+esc(x.id)+'">'+(isShown?'隠す':'表示')+'</button>';
+  html+='<button class="small" data-edit="'+esc(x.id)+'">編集</button></div></article>';
+ });
+ $('list').innerHTML=html;
+ function find(id){return data.items.filter(function(x){return x.id===id})[0]}
+ Array.prototype.forEach.call(document.querySelectorAll('[data-copy]'),function(b){b.onclick=function(){copyText(find(b.getAttribute('data-copy')).value,'コピーしたよ')}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-copy-user]'),function(b){b.onclick=function(){copyText(find(b.getAttribute('data-copy-user')).username,'IDをコピーしたよ')}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-show]'),function(b){b.onclick=function(){var id=b.getAttribute('data-show');shown[id]=!shown[id];render()}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-edit]'),function(b){b.onclick=function(){openEditor(find(b.getAttribute('data-edit')))}});
+}
+async function copyText(text,msg){
+ try{await navigator.clipboard.writeText(text)}
+ catch(e){
+  var ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();
+ }
+ $('status').textContent=msg;
+ setTimeout(function(){$('status').textContent=''},1800);
+}
+function openEditor(item){
+ editingId=item?item.id:null;
+ $('editorTitle').textContent=item?'編集':'追加';
+ $('fGenre').value=item?item.genre:(filterGenre==='全部'?'その他':filterGenre);
+ $('fName').value=item?item.name:'';
+ $('fUser').value=item?item.username:'';
+ $('fValue').value=item?item.value:'';
+ $('fUrl').value=item?item.url:'';
+ $('fNote').value=item?item.note:'';
+ $('deleteItem').classList.toggle('hidden',!item);
+ $('editErr').textContent='';
+ render();
+ show('editor');
+ $('fName').focus();
+}
+async function persist(msg){
+ $('status').textContent='暗号化して保存しているよ…';
+ await saveVault();
+ $('status').textContent=msg;
+ setTimeout(function(){$('status').textContent=''},2200);
+}
+function lock(){
+ passphrase=null;data=null;vaultSha=null;vaultMeta=null;editingId=null;shown={};creating=false;
+ $('vaultPass').value='';$('vaultPass2').value='';$('confirmWrap').classList.add('hidden');$('unlockBtn').textContent='開く';
+ clearTimeout(lockTimer);
+ show(token?'unlock':'setup');
+}
+
+$('saveToken').onclick=function(){
+ var v=$('tokenInput').value.trim();
+ if(!v){$('setupErr').textContent='トークンを入れてね。';return}
+ token=v;localStorage.setItem(TOKEN_KEY,token);$('tokenInput').value='';$('setupErr').textContent='';
+ show('unlock');$('vaultPass').focus();
+};
+function changeToken(){lock();show('setup');$('tokenInput').focus()}
+$('changeToken').onclick=changeToken;
+$('changeToken2').onclick=changeToken;
+$('lockBtn').onclick=lock;
+$('search').oninput=render;
+$('addBtn').onclick=function(){openEditor(null)};
+$('cancelEdit').onclick=function(){show('app');render()};
+$('saveItem').onclick=async function(){
+ var item={id:editingId||makeId(),genre:$('fGenre').value.trim()||'その他',name:$('fName').value.trim(),username:$('fUser').value.trim(),value:$('fValue').value,url:$('fUrl').value.trim(),note:$('fNote').value.trim(),updatedAt:new Date().toISOString()};
+ if(!item.name){$('editErr').textContent='名前を入れてね。';return}
+ if(!item.value){$('editErr').textContent='キー・パスワードを入れてね。';return}
+ var old=JSON.stringify(data);
+ if(editingId)data.items=data.items.map(function(x){return x.id===editingId?item:x});
+ else data.items.push(item);
+ $('saveItem').disabled=true;$('editErr').textContent='';
+ try{await persist('保存したよ');show('app');render()}
+ catch(e){data=JSON.parse(old);$('editErr').textContent=e.message}
+ finally{$('saveItem').disabled=false}
+};
+$('deleteItem').onclick=async function(){
+ if(!editingId||!confirm('この項目を削除する？'))return;
+ var old=JSON.stringify(data);
+ data.items=data.items.filter(function(x){return x.id!==editingId});
+ $('deleteItem').disabled=true;
+ try{await persist('削除したよ');show('app');render()}
+ catch(e){data=JSON.parse(old);$('editErr').textContent=e.message}
+ finally{$('deleteItem').disabled=false}
+};
+$('downloadEnc').onclick=async function(){
+ try{
+  var enc=await encryptVault(data,passphrase,vaultMeta);
+  var blob=new Blob([JSON.stringify(enc)+'\n'],{type:'application/json'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='vault.enc';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
+ }catch(e){$('status').textContent='保存できなかったよ。'}
+};
+$('unlockForm').onsubmit=async function(ev){
+ ev.preventDefault();
+ var pw=$('vaultPass').value;
+ if(!pw){$('unlockErr').textContent='合言葉を入れてね。';return}
+ $('unlockBtn').disabled=true;$('unlockErr').textContent='';
+ try{
+  if(creating){
+   if(pw!==$('vaultPass2').value)throw new Error('合言葉が2つとも同じじゃないよ。');
+   passphrase=pw;
+   vaultMeta={salt:bytesToB64(crypto.getRandomValues(new Uint8Array(16))),iter:600000,hash:'SHA-256'};
+   data={version:1,items:[]};vaultSha=null;
+   await saveVault();
+  }else{
+   var enc=await fetchVault();
+   if(!enc){
+    creating=true;$('confirmWrap').classList.remove('hidden');$('unlockBtn').textContent='新しい金庫を作る';
+    $('unlockErr').textContent='まだ金庫が無いよ。合言葉をもう一度入れてね。';
+    $('vaultPass2').focus();return;
+   }
+   vaultMeta={salt:enc.salt,iter:enc.iter,hash:enc.hash||'SHA-256'};
+   try{data=normalizeData(await decryptVault(enc,pw))}
+   catch(e){throw new Error('開けなかったよ。合言葉を確認してね。')}
+   passphrase=pw;
+  }
+  $('vaultPass').value='';$('vaultPass2').value='';creating=false;
+  show('app');render();touch();
+ }catch(e){
+  passphrase=null;data=null;$('unlockErr').textContent=e.message||'開けなかったよ。';
+ }finally{$('unlockBtn').disabled=false}
+};
+
+show(token?'unlock':'setup');
+})();
+</script>
+</body>
+</html>
