@@ -3737,13 +3737,16 @@ function lb(k,n,p){return n>0&&k>=0&&k<=n?k*Math.log(p)+(n-k)*Math.log(1-p):0}
 function terms(m,v,G,Gm){const out=[],warn=[];for(const e of m.els){if(e.t!=='rate')continue;const c=v[e.k];if(c==null||c==='')continue;let k=+c,g=G;
  if(e.sk){k=c-(+v[e.k+'_s']||0);if(k<0){warn.push(e.l+'：打ち始め'+e.l+'が現在の回数より大きいので計算から外しました');continue}}
  if(!(g>0)){continue}if(k<0||k>g){warn.push(e.l+'：回数が回転数を超えているので計算から外しました');continue}out.push([e,k,g])}return{out,warn}}
-// 判別要素の依存：同じdepを持つ要素・全く同じ要素（同じ回数・分母・確率表）は独立した根拠として重ねず、dep内は平均して1つ分として数える（dep未指定の通常要素は従来どおり）
-function evidence(m,v,G,Gm){const T=terms(m,v,G,Gm).out;const seen=new Set(),rate=T.filter(([e,k,g])=>{const key=k+'|'+g+'|'+e.d.join(',');if(seen.has(key))return false;seen.add(key);return true});
- let n=rate.length;for(const e of m.els){if(e.t==='rate')continue;if(e.t==='pct'){const nn=v[e.k+'_n'],k=v[e.k+'_k'];if(nn!=null&&nn!==''&&k!=null&&k!==''&&+k<=+nn&&+nn>0)n++}else if(e.c.some((c,j)=>+v[e.k+'_'+j]>0))n++}return{T:rate,n}}
-function likelihood(m,v,G,Gm){const T=evidence(m,v,G,Gm).T;return S.map((s,i)=>{const dep={};let l=0;for(const[e,k,g]of T){const x=lb(k,g,1/e.d[i]);if(e.dep){(dep[e.dep]=dep[e.dep]||[]).push(x)}else l+=x}for(const d in dep)l+=dep[d].reduce((a,b)=>a+b,0)/dep[d].length;for(const e of m.els){
- if(e.t==='rate')continue;
- else if(e.t==='pct'){const n=v[e.k+'_n'],k=v[e.k+'_k'];if(n==null||n===''||k==null||k==='')continue;if(+k>+n)continue;l+=lb(+k,+n,e.p[i]/100)}
- else{const tot=e.p[i].reduce((a,b)=>a+b,0);e.c.forEach((c,j)=>{const x=v[e.k+'_'+j]||0;if(x)l+=x*Math.log(e.p[i][j]/tot)})}}return l})}
+// 判別要素の依存：重複は判別要素ID（e.k）で判定する（回数や確率表が偶然同じ独立要素は除外しない）。
+// 同じdepを持つ要素は型を問わず独立した根拠として重ねず、dep内は平均して1つ分として数える（dep未指定は従来どおり）
+function evidence(m,v,G,Gm){const seen=new Set(),rate=[];for(const t of terms(m,v,G,Gm).out){if(seen.has(t[0].k))continue;seen.add(t[0].k);rate.push(t)}
+ const ids=new Set(rate.map(t=>t[0].k));for(const e of m.els){if(e.t==='rate'||ids.has(e.k))continue;if(e.t==='pct'){const nn=v[e.k+'_n'],k=v[e.k+'_k'];if(nn!=null&&nn!==''&&k!=null&&k!==''&&+k>=0&&+k<=+nn&&+nn>0)ids.add(e.k)}else if(e.c.some((c,j)=>+v[e.k+'_'+j]>0))ids.add(e.k)}return{T:rate,n:ids.size}}
+function likelihood(m,v,G,Gm){const T=new Map(evidence(m,v,G,Gm).T.map(t=>[t[0].k,t]));return S.map((s,i)=>{const dep={},seen=new Set();let l=0;const add=(e,x)=>{if(e.dep){(dep[e.dep]=dep[e.dep]||[]).push(x)}else l+=x};
+ for(const e of m.els){if(seen.has(e.k))continue;seen.add(e.k);
+  if(e.t==='rate'){const t=T.get(e.k);if(t)add(e,lb(t[1],t[2],1/e.d[i]))}
+  else if(e.t==='pct'){const n=v[e.k+'_n'],k=v[e.k+'_k'];if(n==null||n===''||k==null||k===''||+k<0||+k>+n||!(+n>0))continue;add(e,lb(+k,+n,e.p[i]/100))}
+  else{const tot=e.p[i].reduce((a,b)=>a+b,0);let x=0,has=false;e.c.forEach((c,j)=>{const n=+v[e.k+'_'+j]||0;if(n>0){has=true;x+=n*Math.log(e.p[i][j]/tot)}});if(has)add(e,x)}}
+ for(const d in dep)l+=dep[d].reduce((a,b)=>a+b,0)/dep[d].length;return l})}
 function allowed(m,checks){let a=new Set(S.filter(s=>!(m.no||[]).includes(s))),notes=[];m.hints.forEach((g,gi)=>g[1].forEach((h,hi)=>{const n=+checks[gi+'_'+hi]||0;if(n>0){if(h[2])a=new Set([...a].filter(s=>h[2].includes(s)));else notes.push(h[0]+'：'+h[1]+'×'+n)}}));return{a,notes}}
 function post(m,v,G,checks,Gm){const ev=evidence(m,v,G,Gm).n;const L=likelihood(m,v,G,Gm),{a,notes}=allowed(m,checks||{});if(!ev&&a.size===S.filter(s=>!(m.no||[]).includes(s)).length)return{p:null,notes,insufficient:true};
  if(!a.size)return{p:null,notes};const mx=Math.max(...L.filter((x,i)=>a.has(S[i])));
@@ -3753,8 +3756,8 @@ function gMine(st){if(st.total===''||st.total==null)return null;const g=(+st.tot
 // 表示・合計用の自分の回転数。総回転（ttotal−tstart）があればそれ、なければ通常（total−start）、それも無ければ記録のG
 function playG(st,fb){if(st&&st.ttotal!==''&&st.ttotal!=null)return Math.max(0,+st.ttotal-(+st.tstart||0));if(st&&st.total!==''&&st.total!=null)return Math.max(0,(+st.total||0)-(+st.start||0));const n=fb==null||fb===''?0:+fb;return n>0?n:0}
 function recG(e){return playG(e&&e.st,e&&e.G)}
-function summary(m,st){if(m.free)return{p:null,avg:null,hi:null,notes:[]};const r=post(m,st.v,useG(st),st.checks,gMine(st));if(!r.p)return{p:null,avg:null,hi:null,notes:r.notes,insufficient:!!r.insufficient};
- const avg=r.p.reduce((a,x,i)=>a+x*S[i],0);return{p:r.p,avg,hi:r.p[3]+r.p[4]+r.p[5],notes:r.notes}}
+function summary(m,st){if(m.free)return{p:null,avg:null,hi:null,notes:[],state:null};const r=post(m,st.v,useG(st),st.checks,gMine(st));if(!r.p)return{p:null,avg:null,hi:null,notes:r.notes,insufficient:!!r.insufficient,state:r.insufficient?'insufficient':'conflict'};
+ const avg=r.p.reduce((a,x,i)=>a+x*S[i],0);return{p:r.p,avg,hi:r.p[3]+r.p[4]+r.p[5],notes:r.notes,state:'ok'}}
 
 function exOf(s){return s&&+s.ex>0?+s.ex:(s&&+s.rate>0?Math.round(100/s.rate*1000)/1000:null)}
 function money(st,stores){const N=x=>{x=z2h(x);return x===''||x==null?0:+x||0};const s=(stores||[]).find(x=>x.name===(st.store||'').trim())||null;
@@ -4010,7 +4013,7 @@ let cgBare=false;window.cgTap=e=>{cgBare=!cgBare;const w=document.getElementById
 
 // ===== r75：日別集計（収支管理の日別集計と同じ定義）。打った日だけ。24日集計＝その日を含む打った日24日分。RSI＝勝ち合計÷(勝ち合計＋|負け合計|)×100（24日分）
 function ddAgg(L){const a={n:0,h:0,yh:0,G:0,yen:0,yn:0,d:0,dn:0,g3:0,gd:0,w:0,wn:0};for(const e of L){a.n++;if(+e.hours>0){a.h+=+e.hours;if(e.yen!=null)a.yh+=+e.hours}{const g=recG(e);a.G+=g;if(e.yen!=null&&isFinite(e.yen)){a.yen+=+e.yen;a.yn++}if(e.diff!=null&&isFinite(e.diff)){a.d+=+e.diff;a.dn++;if(g>0){a.g3+=3*g;a.gd+=+e.diff}}}if(e.work!=null&&isFinite(e.work)){a.w+=+e.work;a.wn++}}
- return{n:a.n,h:a.h,G:a.G,yen:a.yn?a.yen:null,d:a.dn?a.d:null,w:a.wn?a.w:null,wh:a.yh>0&&a.yn?a.yen/a.yh:null,pay:a.g3>0?(a.g3+a.gd)/a.g3*100:null,_a:a}}
+ return{n:a.n,h:a.h,yh:a.yh,G:a.G,yen:a.yn?a.yen:null,d:a.dn?a.d:null,w:a.wn?a.w:null,wh:a.yh>0&&a.yn?a.yen/a.yh:null,pay:a.g3>0?(a.g3+a.gd)/a.g3*100:null,_a:a}}
 function ddPage(data,KD){const m=new Map();for(const e of data){const d=e.date||String(e.saved||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))continue;if(!m.has(d))m.set(d,[]);m.get(d).push(e)}
  const D=[...m.entries()].sort((a,b)=>a[0]<b[0]?-1:1).map(([date,list])=>({date,list}));if(!D.length)return'<div class="card"><p class="note">条件に合うデータがありません</p></div>';
  const L=D.map((o,i)=>{const w=i>=23?D.slice(i-23,i+1):null,c=ddAgg(o.list);let t=null,rsi=null;if(w){t=ddAgg(w.flatMap(q=>q.list));let W=0,Ls=0;for(const q of w){const y=ddAgg(q.list).yen||0;if(y>0)W+=y;else Ls+=-y}rsi=W+Ls>0?W/(W+Ls)*100:null}return{date:o.date,c,t,rsi}});
@@ -4021,7 +4024,7 @@ function ddPage(data,KD){const m=new Map();for(const e of data){const d=e.date||
  // 平均：台数・時間・回転数・差枚・収支は1日あたり。時給＝合計金額÷合計時間、機械割＝(合計G×3＋合計差枚)÷(合計G×3)
  // r76：集計＝合計／1日稼働目安（合計÷日数）／24日稼働目安（1日×24）。時給・機械割は合計から（3行とも同じ値）
  const tot=(()=>{const q=L.map(x=>x.c).filter(Boolean),S=k=>{const v=q.filter(o=>o[k]!=null);return v.length?v.reduce((a,o)=>a+o[k],0):null};const t={};for(const k of['n','h','G','d','w','yen'])t[k]=S(k);
-  const H=q.filter(o=>o.yen!=null&&o.h>0),hh=H.reduce((a,o)=>a+o.h,0);t.wh=hh>0?H.reduce((a,o)=>a+o.yen,0)/hh:null;
+  const H=q.filter(o=>o.yen!=null&&o.yh>0),hh=H.reduce((a,o)=>a+o.yh,0);t.wh=hh>0?H.reduce((a,o)=>a+o.yen,0)/hh:null;/*時給は収支と時間の両方が判明した記録だけ（日別と同じ定義）*/
   let g3=0,gd=0;for(const o of q){if(o._a){g3+=o._a.g3;gd+=o._a.gd}else if(o.G>0&&o.d!=null){g3+=3*o.G;gd+=o.d}}t.pay=g3>0?(g3+gd)/g3*100:null;return t})(),ND=L.length;
  const RATIO=new Set(['wh','pay']),sc=(t,f)=>{const o={};for(const k in t)o[k]=t[k]==null?null:RATIO.has(k)?t[k]:t[k]*f;return o};
  const cell=(c,o)=>{if(!o)return'<td>-</td>';const v=o[c[0]];return`<td${c[3]===1?pc(v):c[3]===2&&v!=null?pc(v-100):''}>${v==null?'-':c[2](v)}</td>`};
@@ -4059,7 +4062,7 @@ function anDetailHtml(D){const m=M[D.mid];if(!m)return'';const ids=new Set(D.ids
   for(const[k,x]of Object.entries(s.checks||{}))ck[k]=(ck[k]||0)+(+x||0)}
  const cst={total:String(G),start:'0',gmode:'mine',v,checks:ck},sm=summary(m,cst),st0=anStats(list);
  let o=`<h1 style="margin-top:10px">${thumb(D.mid,32)} ${esc(D.label)}</h1><div class="card"><h2>合算データ</h2><p class="note">${list.length}件・自分のG合計 ${G.toLocaleString()}G・差枚 <span${pc(st0.diff)}>${st0.diff==null?'-':sg(st0.diff)}</span>・収支 <span${pc(st0.yen)}>${st0.yen==null?'-':sg(st0.yen)+'円'}</span></p>`;
- if(!sm.p)o+='<div class="warn">示唆が矛盾していて残る設定がありません</div>';else{const mx=Math.max(...sm.p);o+=sm.p.map((x,i)=>`<div class="row"><label style="flex:0 0 52px">設定${S[i]}</label><div class="bar"><div style="width:${(x*100).toFixed(1)}%${x>=mx-1e-12?';background:#ff9f2e':''}"></div></div><span>${(x*100).toFixed(1)}%</span></div>`).join('')+`<p><b>期待設定：${sm.avg.toFixed(2)}</b>　設定4以上：${(sm.hi*100).toFixed(1)}%（モデル上の推定確率。各判別要素が独立という前提で、実際の投入率ではありません）</p>`}
+ if(!sm.p)o+=sm.insufficient?'<p class="note">判別データ不足：合算しても判別項目がありません</p>':'<div class="warn">示唆が矛盾していて残る設定がありません</div>';else{const mx=Math.max(...sm.p);o+=sm.p.map((x,i)=>`<div class="row"><label style="flex:0 0 52px">設定${S[i]}</label><div class="bar"><div style="width:${(x*100).toFixed(1)}%${x>=mx-1e-12?';background:#ff9f2e':''}"></div></div><span>${(x*100).toFixed(1)}%</span></div>`).join('')+`<p><b>期待設定：${sm.avg.toFixed(2)}</b>　設定4以上：${(sm.hi*100).toFixed(1)}%（モデル上の推定確率。各判別要素が独立という前提で、実際の投入率ではありません）</p>`}
  const near=(arr,val)=>{if(val==null||!isFinite(val))return-1;let b=0;arr.forEach((x,i)=>{if(x!=null&&(arr[b]==null||Math.abs(x-val)<Math.abs(arr[b]-val)))b=i});return b};const rows=[];
  for(const e of m.els){if(e.t==='rate'){const c=v[e.k];const me=c>0&&G?G/c:null;rows.push([e.l+(c!=null?'（'+c+'回）':''),e.d.map(x=>x==null?'-':'1/'+x),me?'1/'+(Math.round(me*10)/10):'-',near(e.d,me)])}
   else if(e.t==='pct'){const n=v[e.k+'_n'],k=v[e.k+'_k'];const me=n?k/n*100:null;rows.push([e.l+(n?'（'+k+'/'+n+'）':''),e.p.map(x=>x==null?'-':x+'%'),me!=null?(Math.round(me*10)/10)+'%':'-',near(e.p,me)])}
@@ -4228,7 +4231,7 @@ function update(){const m=curM(),G=useG(st),tot=+st.total||0,start=+st.start||0;
   x+=RW('使用貯メダル',mo.any?YM(yOf(mo.usv),mo.usv):'-');
   x+=RW('使用持ちメダル',mo.any?YM(yOf(mo.uhb),mo.uhb):'-');
   x+=RW('回収',out==null?'-':YM(yOf(out),out));
-  x+=RW('収支',mo.any?YM(mo.yen,dN,1):'-',mo.any?dN:null); // 円収支は履歴保存と同じmo.yen（現金投資反映）
+  x+=RW('収支',mo.any?YM(mo.yen,dN,1):'-',mo.any?mo.yen:null); // 円収支は履歴保存と同じmo.yen（現金投資反映）。色も円収支の符号で付ける
   {const a=hok&&mo.yen!=null?mo.yen/h:null,b=hok&&dN!=null?dN/h:null;x+=RW('時給',a==null&&b==null?'-':YM(a,b,1),a??b)}
   x+=RW('機械割',pm==null?'-':pm.toFixed(1)+'%',pm==null?null:pm-100);
   x+=RW('貸出',mo.ex?`<small style="font-weight:normal">貸出${mo.lend}枚/1000円・交換${mo.ex}枚/100円（1枚${mo.rate.toFixed(2)}円）</small>`:'<small style="font-weight:normal">店舗設定（トップ画面）に店舗名を登録すると計算できます</small>');
@@ -4260,9 +4263,10 @@ window.saveH=mode=>{read();if(mid==='free'&&!(curM().name||'').trim()){alert('�
  if(!h.some(e=>e.id===st.recId||(e.st&&e.st.recId===st.recId))&&h.some(e=>e.fp===fp)&&!confirm('同じ内容のデータがあります。保存しますか？'))return;
  const mo=money(st,stores());
  const rec=({id:genId(),mid,machine:m.name,store:st.store,aim:st.aim||'設定狙い',memo:st.memo,note:st.note||'',date:st.date,saved:new Date().toISOString(),fp,
-  st:JSON.parse(JSON.stringify(st)),G:playG(st),lend:mo.lend,rate:mo.rate,ex:mo.ex,lent:mo.lent,diff:mo.diff,yen:mo.yen,p:sm.p,avg:sm.avg,hi:sm.hi,hints:hintText(m,st.checks),tS:st.tS||'',tE:st.tE,hours:hrs(st.tS,st.tE),payout:payoutMine(m,st,mo),exported:false});const ix=h.findIndex(e=>e.id===st.recId||(e.st&&e.st.recId===st.recId));if(ix>=0){rec.id=h[ix].id;h[ix]=rec}else{rec.id=st.recId;h.unshift(rec)}update();putHist(h);renderH();banner();alert('保存しました');LS.del('v2_cur_'+mid);machine(mid)};
+  st:JSON.parse(JSON.stringify(st)),G:playG(st),lend:mo.lend,rate:mo.rate,ex:mo.ex,lent:mo.lent,diff:mo.diff,yen:mo.yen,p:sm.p,avg:sm.avg,hi:sm.hi,jstate:sm.state,hints:hintText(m,st.checks),tS:st.tS||'',tE:st.tE,hours:hrs(st.tS,st.tE),payout:payoutMine(m,st,mo),exported:false});const ix=h.findIndex(e=>e.id===st.recId||(e.st&&e.st.recId===st.recId));if(ix>=0){rec.id=h[ix].id;h[ix]=rec}else{rec.id=st.recId;h.unshift(rec)}update();putHist(h);renderH();banner();alert('保存しました');LS.del('v2_cur_'+mid);machine(mid)};
 function renderH(){if(!$('hist'))return;return renderH0.apply(this,arguments)}
-function renderH0(){const h=hist().filter(e=>e.mid===mid);$('hist').innerHTML=h.length?h.map(e=>`<div class="row" style="border-bottom:1px solid #eee;padding-bottom:6px"><label>${BS}<b>${esc(e.store||'店舗未入力')} ${esc(e.memo||'')}</b> <span class="tag" style="font-size:.75em">${esc(aimOf(e))}</span><small>${esc(e.date)} ${recG(e)}G ${e.avg!=null?'期待設定'+e.avg.toFixed(2)+' / 4以上'+(e.hi*100).toFixed(1)+'%':(e.mid==='free'||(M[e.mid]&&M[e.mid].free)?'':'矛盾あり')}${e.diff!=null?` / <span${pc(e.diff)}>${sg(e.diff)}枚</span>`:''}${e.yen!=null?` / <span${pc(e.yen)}>${sg(e.yen)}円</span>`:''}${e.exported?' ・書出済':''}</small></label><button class="sub sm" onclick="loadH('${e.id}')">読込</button><button class="sub sm" onclick="delH('${e.id}')">削除</button></div>`).join(''):'<p class="note">この機種の保存データはありません</p>'}
+function jStateLabel(e){if(e.mid==='free'||(M[e.mid]&&M[e.mid].free))return'';let st=e.jstate;if(!st&&e.st&&M[e.mid]){try{st=summary(M[e.mid],migrate(JSON.parse(JSON.stringify(e.st)))).state}catch(x){}}return st==='insufficient'?'判別データ不足':st==='conflict'?'矛盾あり':st==='ok'?'':'判別データ不足'}
+function renderH0(){const h=hist().filter(e=>e.mid===mid);$('hist').innerHTML=h.length?h.map(e=>`<div class="row" style="border-bottom:1px solid #eee;padding-bottom:6px"><label>${BS}<b>${esc(e.store||'店舗未入力')} ${esc(e.memo||'')}</b> <span class="tag" style="font-size:.75em">${esc(aimOf(e))}</span><small>${esc(e.date)} ${recG(e)}G ${e.avg!=null?'期待設定'+e.avg.toFixed(2)+' / 4以上'+(e.hi*100).toFixed(1)+'%':jStateLabel(e)}${e.diff!=null?` / <span${pc(e.diff)}>${sg(e.diff)}枚</span>`:''}${e.yen!=null?` / <span${pc(e.yen)}>${sg(e.yen)}円</span>`:''}${e.exported?' ・書出済':''}</small></label><button class="sub sm" onclick="loadH('${e.id}')">読込</button><button class="sub sm" onclick="delH('${e.id}')">削除</button></div>`).join(''):'<p class="note">この機種の保存データはありません</p>'}
 window.loadH=id=>{const e=hist().find(x=>x.id===id);if(!e)return;if(e.src==='excel'){alert('エクセルから取り込んだ記録なので、機種画面には読み込めません');return}{const x=lockMig(migrate(JSON.parse(JSON.stringify(e.st))));x.recId=x.recId||e.id;if(e.tE){x.locked=1;x.tSaved=e.tE;x.tE=e.tE;x.tEman=false}LS.set('v2_cur_'+mid,x)}machine(mid)};
 window.delH=id=>{if(!confirm('この保存データを削除しますか？'))return;markGone(hist().filter(x=>x.id===id));putHist(hist().filter(x=>x.id!==id));renderH();banner()};
 window.resetM=()=>{if(!confirm('この機種の入力内容をすべて消去しますか？（保存済みデータは残ります）'))return;LS.del('v2_cur_'+mid);machine(mid)};

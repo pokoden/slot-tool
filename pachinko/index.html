@@ -376,9 +376,9 @@ const DIMS={store:{l:'店舗',f:e=>String(e.store||'').trim()||'店舗未入力'
  dai:{l:'台番',f:e=>String(e.memo||'').trim()||'台番なし'}};
 // 回数＝打った日数（1日に何台でも1回）。平均は日数で割る。勝率はその日の合計収支がプラスの日。差玉＝収支÷1玉の価値。回転率＝回転数÷使った千円分（エクセルと同じ）
 function anStats(list){const s={n:0,G:0,h:0,yen:null,work:null,rate:null,wh:null,win:null,diff:null,aH:null,aG:null,aD:null,aY:null,ids:list.map(e=>e.id)};let kk=0,hh=0,wk=0;const days=new Map(),bv=new Map();
- for(const e of list){const d=e.date||String(e.saved||'').slice(0,10);if(!days.has(d))days.set(d,{y:0,yn:0});const o=days.get(d);s.G+=+e.G||0;if(+e.hours>0)s.h+=+e.hours;if(e.yen!=null){s.yen=(s.yen||0)+e.yen;o.y+=e.yen;o.yn++;const st=String(e.store||'');if(!bv.has(st))bv.set(st,setRate(rateOf(st)).val);const v=bv.get(st);if(v)s.diff=(s.diff||0)+e.yen/v}if(e.work!=null)s.work=(s.work||0)+e.work;if(e.k>0)kk+=e.k;if(e.hours>0&&e.work!=null){hh+=e.hours;wk+=e.work}}const wwh=hh?wk/hh:null;
+ for(const e of list){const d=e.date||String(e.saved||'').slice(0,10);if(!days.has(d))days.set(d,{y:0,yn:0});const o=days.get(d);s.G+=+e.G||0;if(+e.hours>0){s.h+=+e.hours;if(e.yen!=null)s.yh=(s.yh||0)+ +e.hours}if(e.yen!=null){s.yen=(s.yen||0)+e.yen;o.y+=e.yen;o.yn++;const st=String(e.store||'');if(!bv.has(st))bv.set(st,setRate(rateOf(st)).val);const v=bv.get(st);if(v)s.diff=(s.diff||0)+e.yen/v}if(e.work!=null)s.work=(s.work||0)+e.work;if(e.k>0)kk+=e.k;if(e.hours>0&&e.work!=null){hh+=e.hours;wk+=e.work}}const wwh=hh?wk/hh:null;
  if(bv.size)setRate(null);s.n=days.size;let wn=0,ww=0;for(const o of days.values())if(o.yn){wn++;if(o.y>0)ww++}
- const gk=list.reduce((a,e)=>a+(e.k>0?+e.G||0:0),0);s.rate=kk?gk/kk:null;s.wwh=wwh;s.wh=s.h>0&&s.yen!=null?s.yen/s.h:null;s.win=wn?ww/wn:null;if(s.n){s.aH=s.h/s.n;s.aG=s.G/s.n;s.aD=s.diff==null?null:s.diff/s.n;s.aY=s.yen==null?null:s.yen/s.n}s.wy=s.wh;s.aW=s.n&&s.work!=null?s.work/s.n:null;return s}
+ const gk=list.reduce((a,e)=>a+(e.k>0?+e.G||0:0),0);s.rate=kk?gk/kk:null;s.wwh=wwh;s.wh=s.yh>0&&s.yen!=null?s.yen/s.yh:null;/*時給は収支と時間の両方が判明した記録だけ*/s.win=wn?ww/wn:null;if(s.n){s.aH=s.h/s.n;s.aG=s.G/s.n;s.aD=s.diff==null?null:s.diff/s.n;s.aY=s.yen==null?null:s.yen/s.n}s.wy=s.wh;s.aW=s.n&&s.work!=null?s.work/s.n:null;return s}
 const f1=x=>x==null?'-':x.toFixed(1),n0=x=>x==null?'-':Math.round(x).toLocaleString(),sgr=x=>x==null?'-':sg(Math.round(x));
 function anGroup(list,dims){const g=new Map();for(const e of list){const ks=dims.map(d=>DIMS[d].f(e));if(ks.some(k=>k==null))continue;const key=ks.join('\u0001');if(!g.has(key))g.set(key,{dims,ks,list:[]});g.get(key).list.push(e)}
  return[...g.values()].map(x=>({...x,label:x.ks.map((k,i)=>DIMS[dims[i]].show?DIMS[dims[i]].show(k):k).join('×'),mid:dims.includes('mach')?x.ks[dims.indexOf('mach')]:null,s:anStats(x.list)}))}
@@ -447,8 +447,8 @@ function svgLine(pts,o){if(o&&o.zero&&pts.length&&pts[0].v!=null&&pts[0].v!==0)p
 let cgBare=false;window.cgTap=e=>{cgBare=!cgBare;const w=document.getElementById('cumG');if(w)w.classList.toggle('bare',cgBare);const n=document.getElementById('cumN');if(n)n.style.visibility=cgBare?'hidden':''};
 
 // ===== r75：日別集計（収支管理の日別集計と同じ定義）。打った日だけ。24日集計＝その日を含む打った日24日分。RSI＝勝ち合計÷(勝ち合計＋|負け合計|)×100（24日分）
-function ddAgg(L){const a={n:0,h:0,G:0,yen:0,yn:0,d:0,dn:0,g3:0,gd:0,w:0,wn:0};for(const e of L){a.n++;if(+e.hours>0)a.h+=+e.hours;a.G+=+e.G||0;if(e.yen!=null&&isFinite(e.yen)){a.yen+=+e.yen;a.yn++}if(e.diff!=null&&isFinite(e.diff)){a.d+=+e.diff;a.dn++;if(+e.G>0){a.g3+=3*(+e.G);a.gd+=+e.diff}}if(e.work!=null&&isFinite(e.work)){a.w+=+e.work;a.wn++}}
- return{n:a.n,h:a.h,G:a.G,yen:a.yn?a.yen:null,d:a.dn?a.d:null,w:a.wn?a.w:null,wh:a.h>0&&a.yn?a.yen/a.h:null,pay:a.g3>0?(a.g3+a.gd)/a.g3*100:null,_a:a}}
+function ddAgg(L){const a={n:0,h:0,yh:0,G:0,yen:0,yn:0,d:0,dn:0,g3:0,gd:0,w:0,wn:0};for(const e of L){a.n++;if(+e.hours>0){a.h+=+e.hours;if(e.yen!=null)a.yh+=+e.hours}a.G+=+e.G||0;if(e.yen!=null&&isFinite(e.yen)){a.yen+=+e.yen;a.yn++}if(e.diff!=null&&isFinite(e.diff)){a.d+=+e.diff;a.dn++;if(+e.G>0){a.g3+=3*(+e.G);a.gd+=+e.diff}}if(e.work!=null&&isFinite(e.work)){a.w+=+e.work;a.wn++}}
+ return{n:a.n,h:a.h,yh:a.yh,G:a.G,yen:a.yn?a.yen:null,d:a.dn?a.d:null,w:a.wn?a.w:null,wh:a.yh>0&&a.yn?a.yen/a.yh:null,pay:a.g3>0?(a.g3+a.gd)/a.g3*100:null,_a:a}}
 function ddPage(data,KD){const m=new Map();for(const e of data){const d=e.date||String(e.saved||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))continue;if(!m.has(d))m.set(d,[]);m.get(d).push(e)}
  const D=[...m.entries()].sort((a,b)=>a[0]<b[0]?-1:1).map(([date,list])=>({date,list}));if(!D.length)return'<div class="card"><p class="note">条件に合うデータがありません</p></div>';
  const L=D.map((o,i)=>{const w=i>=23?D.slice(i-23,i+1):null,c=ddAgg(o.list);let t=null,rsi=null;if(w){t=ddAgg(w.flatMap(q=>q.list));let W=0,Ls=0;for(const q of w){const y=ddAgg(q.list).yen||0;if(y>0)W+=y;else Ls+=-y}rsi=W+Ls>0?W/(W+Ls)*100:null}return{date:o.date,c,t,rsi}});
@@ -459,7 +459,7 @@ function ddPage(data,KD){const m=new Map();for(const e of data){const d=e.date||
  // 平均：台数・時間・回転数・差枚・収支は1日あたり。時給＝合計金額÷合計時間、機械割＝(合計G×3＋合計差枚)÷(合計G×3)
  // r76：集計＝合計／1日稼働目安（合計÷日数）／24日稼働目安（1日×24）。時給・機械割は合計から（3行とも同じ値）
  const tot=(()=>{const q=L.map(x=>x.c).filter(Boolean),S=k=>{const v=q.filter(o=>o[k]!=null);return v.length?v.reduce((a,o)=>a+o[k],0):null};const t={};for(const k of['n','h','G','d','w','yen'])t[k]=S(k);
-  const H=q.filter(o=>o.yen!=null&&o.h>0),hh=H.reduce((a,o)=>a+o.h,0);t.wh=hh>0?H.reduce((a,o)=>a+o.yen,0)/hh:null;
+  const H=q.filter(o=>o.yen!=null&&o.yh>0),hh=H.reduce((a,o)=>a+o.yh,0);t.wh=hh>0?H.reduce((a,o)=>a+o.yen,0)/hh:null;
   let g3=0,gd=0;for(const o of q){if(o._a){g3+=o._a.g3;gd+=o._a.gd}else if(o.G>0&&o.d!=null){g3+=3*o.G;gd+=o.d}}t.pay=g3>0?(g3+gd)/g3*100:null;return t})(),ND=L.length;
  const RATIO=new Set(['wh','pay']),sc=(t,f)=>{const o={};for(const k in t)o[k]=t[k]==null?null:RATIO.has(k)?t[k]:t[k]*f;return o};
  const cell=(c,o)=>{if(!o)return'<td>-</td>';const v=o[c[0]];return`<td${c[3]===1?pc(v):c[3]===2&&v!=null?pc(v-100):''}>${v==null?'-':c[2](v)}</td>`};

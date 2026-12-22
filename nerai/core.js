@@ -70,6 +70,8 @@ function matchMachine(raw,set){const a=set&&set.alias||{},n=nz(raw);if(a[n]!=nul
  let c=K.filter(([,k])=>k.length>=3&&b.startsWith(k));if(c.length){const mx=Math.max(...c.map(x=>x[1].length));c=c.filter(x=>x[1].length===mx);
   const rest=b.slice(mx);if(/^[A-Z]{0,3}$/.test(rest))return{v:c.length===1?c[0][0]:null,c:c.map(x=>x[0])}}
  c=K.filter(([,k])=>k.startsWith(b)).map(x=>x[0]);return{v:c.length===1?c[0]:null,c}}
+// 取り込み時の異常値検証：負数・回転数を超える回数は取り込まない
+const badVal=r=>r.g<0||r.bb<0||r.rb<0?'負の数字がある':(r.bb>r.g||r.rb>r.g||r.bb+r.rb>r.g)?'BB・RBの回数が回転数を超えている':null;
 function parseGrok(lines,ix,set){const rows=[],errs=[],q=[],unk={s:{},m:{}};
  lines.forEach((line,i)=>{if(i===0||!line.trim()||grokHead(line))return;const p=line.split('\t').map(nz);const g=k=>p[ix[k]]==null?'':p[ix[k]];
   const raw={s:g('s'),d:g('d'),m:g('m'),t:g('t').replace(/番台?$/,'').replace(/^0+(?=\d)/,''),g:g('g'),bb:g('bb'),rb:g('rb')};
@@ -80,6 +82,7 @@ function parseGrok(lines,ix,set){const rows=[],errs=[],q=[],unk={s:{},m:{}};
   const r={d,s:ms.v||normStore(raw.s),m:mm.v||nz(raw.m),t:raw.t,g:num(raw.g),bb:num(raw.bb),rb:num(raw.rb)};
   if(!r.s||!r.m||!r.t){errs.push({line:i+1,text:line.slice(0,80),why:'店舗・機種・台番が空'});return}
   if([r.g,r.bb,r.rb].some(Number.isNaN)){errs.push({line:i+1,text:line.slice(0,80),why:'数字が読めない'});return}
+  {const bw=badVal(r);if(bw){errs.push({line:i+1,text:line.slice(0,80),why:bw});return}}
   if(!ms.v||!mm.v)r._u=1;rows.push(r)});
  return{rows,errs,q,unk,grok:1}}
 // TSV/CSV → 行。列：日付・店舗・機種・台番・回転・BB・RB
@@ -94,6 +97,7 @@ function parseText(text,set){const rows=[],errs=[];text=String(text||'').replace
   const r={d:date,s:normStore(p[1]),m:normMachine(p[2],set),t:nz(p[3]),g:num(p[4]),bb:num(p[5]),rb:num(p[6])};
   if(!r.s||!r.m||!r.t){errs.push({line:i+1,text:line.slice(0,80),why:'店舗・機種・台番が空'});return}
   if([r.g,r.bb,r.rb].some(Number.isNaN)){errs.push({line:i+1,text:line.slice(0,80),why:'数字が読めない'});return}
+  {const bw=badVal(r);if(bw){errs.push({line:i+1,text:line.slice(0,80),why:bw});return}}
   rows.push(r)});return{rows,errs}}
 const rkey=r=>r.d+'|'+r.s+'|'+r.t;
 // 重複削除して統合。同じ日・店舗・台番は1件だけ。値が同じなら旧名でない方の機種名を残す。値が違えば新しい方で置き換え
@@ -180,20 +184,24 @@ const has=v=>v!==''&&v!=null&&!isNaN(+v);
 const AXES=['matsu','hi','you','all'];
 const stKeys=ax=>['zen','d2','d3','d6'].flatMap(w=>['g','gs'].map(m=>w+'_'+m+'_w'));
 // 標準指数の母集団：登録初日〜期間の最終日の全データ（1台1日を1件）
-// 全履歴でRB（BB）の合計が0の機種。その指数は出さない（50にしない）
-let ZC=new WeakMap();function zeroOf(rows,set,to){const sig=JSON.stringify(set.groups||{})+'|'+(to||'');let cm=ZC.get(rows);if(!cm)ZC.set(rows,cm=new Map());let z=cm.get(sig);if(z)return z;const T=new Map();for(const r of rows){if(to&&r.d>to)continue;const g=groupOf(r.m,set);let a=T.get(g);if(!a)T.set(g,a={bb:0,rb:0,n:0});a.bb+=+r.bb||0;a.rb+=+r.rb||0;a.n++}
- z={sig,rb:new Set(),bb:new Set(),both:new Set()};for(const[g,a]of T){if(a.bb===0&&a.rb===0)z.both.add(g);else if(a.rb===0)z.rb.add(g);else if(a.bb===0)z.bb.add(g)}cm.set(sig,z);return z}
+// 機種仕様（RB・BBがあるか）は機種マスタ（settings.json の spec、無ければ下の既定）で明示登録する。
+// 観測上のRBゼロでは「RB無し機種」とみなさない。仕様不明は免除しない（指数が無い項目は保留＝不合格）
+const DEF_SPEC={'スロット ソードアート・オンラインII':{rb:false},'押忍!番長番付':{rb:false}};
+const specOf=(g,set)=>{const s=set&&set.spec;if(s&&s[g])return s[g];return DEF_SPEC[g]||null};
+let ZC=new WeakMap();function zeroOf(rows,set,to){const sig=JSON.stringify(set.groups||{})+'|'+JSON.stringify(set.spec||{})+'|'+(to||'');let cm=ZC.get(rows);if(!cm)ZC.set(rows,cm=new Map());let z=cm.get(sig);if(z)return z;const G=new Set();for(const r of rows){if(to&&r.d>to)continue;G.add(groupOf(r.m,set))}
+ z={sig,rb:new Set(),bb:new Set(),both:new Set()};for(const g of G){const sp=specOf(g,set);if(!sp)continue;const noB=sp.bb===false,noR=sp.rb===false;if(noB&&noR)z.both.add(g);else if(noR)z.rb.add(g);else if(noB)z.bb.add(g)}cm.set(sig,z);return z}
 // 外れ値の丸め（ウィンザー化）: 両端1%を端の値に置き換えてから平均・SDを取る（2026-12-02 幸輔と決定）
 function wstat(a){if(a.length<50)return stat(a);const s=a.slice().sort((x,y)=>x-y);const lo=s[Math.floor(0.01*(s.length-1))],hi=s[Math.ceil(0.99*(s.length-1))];return stat(a.map(x=>x<lo?lo:x>hi?hi:x))}
 // 縮小の強さK=1000回転で固定（2026-12-02 幸輔と決定）
 // データから推定すると、ジャグラー系は1日の率のブレが台の実力差を上回りKが発散して全台50に潰れるため、固定値にする
 // 低回転の縮小: 率を母集団平均へ回転数ぶんだけ寄せる（2026-12-02）
-const shr=(hits,g,st)=>{if(!st||st.m==null)return g>0?hits/g:0;const k=st.k||0;return g>0?(hits+k*st.m)/(g+k):st.m};
+// 補正の基準（寄せ先）は st.c（補正前の平均）。st.m は補正後の平均で、指数の偏差計算に使う。混ぜると母集団と評価で結果がずれる
+const shr=(hits,g,st)=>{if(!st||st.m==null)return g>0?hits/g:0;const k=st.k||0,c=st.c!=null?st.c:st.m;return g>0?(hits+k*c)/(g+k):c};
 function stdBase(rows,set,to){const rot={N:[],AT:[]};const L=rows.filter(r=>r.d<=to);
  for(const r of L)if(r.g!=null)rot[typeOf(r.m,set)].push(r.g);const rs={N:wstat(rot.N),AT:wstat(rot.AT)};
  const pr={};for(const r of L){if(!(r.g>0)||r.bb==null||r.rb==null)continue;const t=dev(r.g,rs[typeOf(r.m,set)]);if(t<P.cmpHy)continue;const g=groupOf(r.m,set);const o=pr[g]||(pr[g]={rb:[],gs:[]});o.rb.push([r.rb,r.g]);o.gs.push([r.bb+r.rb,r.g])}
  // 母集団も評価側と同じ低回転補正（K=1000）を通してから平均・SDを取る。補正先は生率の平均
- const ps={};for(const g in pr){const mk=a=>{const raw=a.map(([h,gg])=>h/gg),m0=stat(raw).m,st={m:m0,k:1000};const w=wstat(a.map(([h,gg])=>shr(h,gg,st)));w.k=1000;return w};ps[g]={rb:mk(pr[g].rb),gs:mk(pr[g].gs)}};return{rot:rs,prob:ps,zr:zeroOf(rows,set,to)}}
+ const ps={};for(const g in pr){const mk=a=>{const raw=a.map(([h,gg])=>h/gg),m0=stat(raw).m,st={m:m0,c:m0,k:1000};const w=wstat(a.map(([h,gg])=>shr(h,gg,st)));w.k=1000;w.c=m0;/*w.m=補正後平均、w.c=補正基準（補正前平均）。評価側も同じcへ寄せる*/return w};ps[g]={rb:mk(pr[g].rb),gs:mk(pr[g].gs)}};return{rot:rs,prob:ps,zr:zeroOf(rows,set,to)}}
 // 確率指数：RB・合算のうち出せるものだけで（RB無し機種は合算だけ）
 function idx(rT,rbT,gsT,okT){if(rT==null||(rbT==null&&gsT==null))return{p:null,t:null};const p=rbT==null?gsT:gsT==null?rbT:Math.round(rbT*P.wRb+gsT*(1-P.wRb));const w=P.wRot+P.wPr+(okT!=null?P.wOk:0);return{p,t:w>0?Math.round((rT*P.wRot+p*P.wPr+(okT!=null?okT*P.wOk:0))/w):null}}
 // 合格（○）の判定：index から setOk で渡す
@@ -330,6 +338,6 @@ function neraiList(rows,set,base,ranks,o){const cfg=o.cfg,B=o.border||{},M=o.mar
    tg.push(Object.assign({},b,{seg,code,sub,prev:pv,mark:mk,pts:PT(mk,code),score:PT(mk,code)+sub/P.subDiv,mlabel:a.map(x=>x.kind==='t'?'台番':x.label).join('、'),parts:a,mlist:a.map(x=>({l:x.kind==='t'?'台番':x.label,sc:x.score,k:x.kind})).sort((p,q)=>q.sc-p.sc),merged:a.length}))}}
  out.sort((a,b)=>b.score-a.score||String(a.t).localeCompare(String(b.t),'ja',{numeric:true}));out.forEach((x,i)=>x.rank=i+1);out.targets=tg;return out}
 function storeHas(rows,store,d){return storeRows(rows,store).some(r=>r.d===d)}
-const api={setOk,okOf,idx,zeroOf,skOrd,clr:()=>{KC=new WeakMap();ZC=new WeakMap();SM=new WeakMap();PBC=new WeakMap();AFM=new WeakMap();OKC=new WeakMap();HOK=new WeakMap();calC.clear()},setP,PDEF,getP:()=>P,mKey,FIX_ALIAS,prevStd,rowIdx,stdBaseAt,PREV_BORDER,MARKS,baseOf,storeHas,stName,round4,calDays,SEGS,AXES,stKeys,DEF_CFG,comboMark,neraiList,stat,dev,segOf,stdBase,analyzeStore,finalize,analysisFor,judge,has,winIdx,winPicks,winSum,dow,addDay,storeMembers,nextDay,WIN,MET,RANK_KEYS,RANK_LABEL,DEF_GROUPS,DEF_ALIAS,normDate,normStore,normMachine,parseText,grokHead,matchStore,matchMachine,merge,typeOf,groupOf,den,build,monthFiles,rowsFromFile,fmtP,nz};
+const api={setOk,okOf,idx,zeroOf,specOf,DEF_SPEC,skOrd,clr:()=>{KC=new WeakMap();ZC=new WeakMap();SM=new WeakMap();PBC=new WeakMap();AFM=new WeakMap();OKC=new WeakMap();HOK=new WeakMap();calC.clear()},setP,PDEF,getP:()=>P,mKey,FIX_ALIAS,prevStd,rowIdx,stdBaseAt,PREV_BORDER,MARKS,baseOf,storeHas,stName,round4,calDays,SEGS,AXES,stKeys,DEF_CFG,comboMark,neraiList,stat,dev,segOf,stdBase,analyzeStore,finalize,analysisFor,judge,has,winIdx,winPicks,winSum,dow,addDay,storeMembers,nextDay,WIN,MET,RANK_KEYS,RANK_LABEL,DEF_GROUPS,DEF_ALIAS,normDate,normStore,normMachine,parseText,grokHead,matchStore,matchMachine,merge,typeOf,groupOf,den,build,monthFiles,rowsFromFile,fmtP,nz};
 if(typeof module!=='undefined')module.exports=api;else root.NC=api;
 })(this);
