@@ -133,7 +133,7 @@ var FILE='vault.enc';
 var API='https://api.github.com/repos/'+REPO+'/contents/'+FILE;
 var TOKEN_KEY='key-vault-token-v1';
 var GENRES=['GitHub・トークン','AI・APIキー','サイトログイン','アプリ・金庫','通信・生活','その他'];
-var token=localStorage.getItem(TOKEN_KEY)||'';
+var token=(localStorage.getItem(TOKEN_KEY)||'').replace(/\s/g,'');
 var passphrase=null;
 var vaultSha=null;
 var vaultMeta=null;
@@ -157,12 +157,17 @@ function touch(){clearTimeout(lockTimer);if(data)lockTimer=setTimeout(lock,5*60*
 document.addEventListener('visibilitychange',function(){if(document.hidden&&data){clearTimeout(lockTimer);lockTimer=setTimeout(lock,60*1000)}else touch()});
 
 async function fetchVault(){
- var r=await fetch(API+'?ref=main',{cache:'no-store',headers:headers()});
+ if(!token)throw new Error('キー専用トークンがこのブラウザに保存されていないよ。');
+ var r;
+ try{r=await fetch(API+'?ref=main',{cache:'no-store',headers:headers()})}
+ catch(e){throw new Error('金庫の置き場所へつながらなかったよ。通信とトークンを確認してね。')}
  if(r.status===404)return null;
  if(!r.ok)throw new Error('金庫を読めなかったよ。トークンとリポジトリを確認してね。（'+r.status+'）');
  var j=await r.json();
  vaultSha=j.sha;
- return JSON.parse(b64ToUtf8(j.content));
+ var enc=JSON.parse(b64ToUtf8(j.content));
+ if(!enc.salt||!enc.iv||!enc.ct||!enc.iter)throw new Error('金庫ファイルの形が違うよ。');
+ return enc;
 }
 async function deriveKey(pw,meta,usage){
  var base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
@@ -270,7 +275,7 @@ function lock(){
 }
 
 $('saveToken').onclick=function(){
- var v=$('tokenInput').value.trim();
+ var v=$('tokenInput').value.replace(/\s/g,'');
  if(!v){$('setupErr').textContent='トークンを入れてね。';return}
  token=v;localStorage.setItem(TOKEN_KEY,token);$('tokenInput').value='';$('setupErr').textContent='';
  show('unlock');$('vaultPass').focus();
