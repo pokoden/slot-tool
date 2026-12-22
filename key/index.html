@@ -93,6 +93,7 @@ button:disabled{opacity:.5}
 <div class="card">
 <h2>設定</h2>
 <div class="row">
+<button id="importOld">旧金庫から移す</button>
 <button id="changeToken2">トークンを変える</button>
 <button id="downloadEnc">暗号化ファイルを保存</button>
 </div>
@@ -300,6 +301,46 @@ $('deleteItem').onclick=async function(){
  try{await persist('削除したよ');show('app');render()}
  catch(e){data=JSON.parse(old);$('editErr').textContent=e.message}
  finally{$('deleteItem').disabled=false}
+};
+function guessGenre(name){
+ var n=String(name||'').toLowerCase();
+ if(n.indexOf('github')>=0||n.indexOf('トークン')>=0)return 'GitHub・トークン';
+ if(n.indexOf('gemini')>=0||n.indexOf('api')>=0||n.indexOf('grok')>=0)return 'AI・APIキー';
+ if(n.indexOf('合言葉')>=0||n.indexOf('金庫')>=0)return 'アプリ・金庫';
+ if(n.indexOf('biglobe')>=0||n.indexOf('docomo')>=0||n.indexOf('ドコモ')>=0)return '通信・生活';
+ return 'サイトログイン';
+}
+$('importOld').onclick=async function(){
+ if(!confirm('旧金庫の中身を、このキーアプリへ移す？'))return;
+ var oldToken='';
+ try{oldToken=JSON.parse(localStorage.getItem('v2_token')||'""')||''}catch(e){}
+ if(!oldToken){$('status').textContent='掲示板のトークンがこのiPhoneに無いよ。先に掲示板を開いてね。';return}
+ $('importOld').disabled=true;$('status').textContent='旧金庫を読んでいるよ…';
+ try{
+  var r=await fetch('https://api.github.com/repos/pokoden/slot-data/contents/ai-board/key-vault.enc?ref=main',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+oldToken,'X-GitHub-Api-Version':'2022-11-28'}});
+  if(!r.ok)throw new Error('旧金庫を読めなかったよ。（'+r.status+'）');
+  var j=await r.json();
+  var enc=JSON.parse(b64ToUtf8(j.content));
+  var key=await deriveKey(passphrase,enc,'decrypt');
+  var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(enc.iv)},key,b64ToBytes(enc.ct));
+  var text=new TextDecoder().decode(pt);
+  var lines=text.split('\n').map(function(x){return x.trim()}).filter(Boolean);
+  var added=0;
+  lines.forEach(function(line){
+   var i=line.indexOf('｜');
+   var name=i>=0?line.slice(0,i).trim():line;
+   var value=i>=0?line.slice(i+1).trim():'';
+   if(!name||!value)return;
+   var exists=data.items.some(function(x){return x.name===name&&x.value===value});
+   if(exists)return;
+   data.items.push({id:makeId(),genre:guessGenre(name),name:name,username:'',value:value,url:'',note:'旧金庫から移行',updatedAt:new Date().toISOString()});
+   added++;
+  });
+  await persist('旧金庫から'+added+'件移したよ');
+  render();
+ }catch(e){
+  $('status').textContent=e.message||'旧金庫を開けなかったよ。合言葉が同じか確認してね。';
+ }finally{$('importOld').disabled=false}
 };
 $('downloadEnc').onclick=async function(){
  try{
