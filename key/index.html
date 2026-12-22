@@ -114,6 +114,8 @@ button:disabled{opacity:.5}
 <input id="fUser" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="無ければ空でいいよ">
 <label for="fValue">キー・パスワード</label>
 <textarea id="fValue" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="値を貼り付け（置き場所メモだけなら空でよい）"></textarea>
+<div class="row" style="margin-top:8px"><button id="pasteValue" type="button">クリップボードから入れる</button></div>
+<div id="pasteMsg" class="note" role="status" aria-live="polite"></div>
 <label for="fUrl">URL</label>
 <input id="fUrl" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="無ければ空でいいよ">
 <label for="fNote">メモ</label>
@@ -257,7 +259,7 @@ function openEditor(item){
  $('fUrl').value=item?item.url:'';
  $('fNote').value=item?item.note:'';
  $('deleteItem').classList.toggle('hidden',!item);
- $('editErr').textContent='';
+ $('editErr').textContent='';$('pasteMsg').textContent='';
  render();
  show('editor');
  $('fName').focus();
@@ -288,6 +290,28 @@ $('lockBtn').onclick=lock;
 $('search').oninput=render;
 $('addBtn').onclick=function(){openEditor(null)};
 $('cancelEdit').onclick=function(){show('app');render()};
+$('pasteValue').onclick=async function(){
+ $('pasteMsg').textContent='';$('editErr').textContent='';
+ if(!navigator.clipboard||!navigator.clipboard.readText){
+  $('editErr').textContent='このブラウザではクリップボードを読めないよ。値欄を長押しして貼り付けてね。';
+  $('fValue').focus();return;
+ }
+ $('pasteValue').disabled=true;
+ try{
+  var text=await navigator.clipboard.readText();
+  text=String(text||'').replace(/\r?\n$/,'');
+  if(!text){
+   $('editErr').textContent='クリップボードが空だよ。先に値をコピーしてから、もう一度押してね。';
+   return;
+  }
+  $('fValue').value=text;
+  $('pasteMsg').textContent='クリップボードから入れたよ。保存する前に名前を確認してね。';
+  $('fValue').focus();
+ }catch(e){
+  $('editErr').textContent='クリップボードを読めなかったよ。許可が出たら許可するか、値欄を長押しして貼り付けてね。';
+  $('fValue').focus();
+ }finally{$('pasteValue').disabled=false}
+};
 $('saveItem').onclick=async function(){
  var item={id:editingId||makeId(),genre:$('fGenre').value.trim()||'その他',name:$('fName').value.trim(),username:$('fUser').value.trim(),value:$('fValue').value,url:$('fUrl').value.trim(),note:$('fNote').value.trim(),updatedAt:new Date().toISOString()};
  if(!item.name){$('editErr').textContent='名前を入れてね。';return}
