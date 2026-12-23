@@ -491,7 +491,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(changed)saveShown(Array.from(set));
   }
   function getSenderKey(){
-    try{var as=new URLSearchParams(location.search).get('as');if(as&&SENDERS[as]){localStorage.setItem(SENDER_KEY,as);return as;}}catch(e){}
+    try{var as=new URLSearchParams(location.search).get('as');if(as&&SENDERS[as]){if(as!=='gemini'&&as!=='chatgpt')localStorage.setItem(SENDER_KEY,as);return as;}}catch(e){}
     try{var v=localStorage.getItem(SENDER_KEY);if(v&&SENDERS[v])return v;}catch(e){}
     return 'kosuke';
   }
