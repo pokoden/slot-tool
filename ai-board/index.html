@@ -267,6 +267,9 @@ code.log-code.log-code-short{white-space:nowrap;overflow-wrap:normal;word-break:
 .giji-prev{margin-top:10px;border-top:1px dashed #d5dbe3;padding-top:8px}
 .giji-prev summary{font-size:13px;color:#2563EB;cursor:pointer;margin-bottom:6px}
 .fbar.giji-fbar button.giji-dec:not(.on){border-color:#fca5a5;font-weight:700}
+.reqchips.recReqChips{display:flex;gap:5px;flex-wrap:nowrap;margin:2px 0 8px}
+.reqchips.recReqChips button{flex:1 1 0;min-width:0;padding:6px 2px;font-size:12px;white-space:nowrap}
+.recMoreBtn{display:block;width:100%;margin-top:8px;padding:8px;border:1px solid #cfd6de;border-radius:8px;background:#f7f8fa;color:#2563EB;font-size:13px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1434,7 +1437,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     var list=gijiEntries.filter(function(e){
       if(gijiFilter&&e.type!==gijiFilter)return false;
       if(!q)return true;
-      var hay=(e.date+' '+(e.time||'')+' '+e.type+' '+(WHO[e.who]||'')+' '+e.text).toLowerCase();
+      var hay=(e.date+' '+String(e.date||'').replace(/\//g,'-')+' '+(e.time||'')+' '+e.type+' '+(WHO[e.who]||'')+' '+e.text).toLowerCase();
       return hay.indexOf(q)!==-1;
     });
     if(!list.length)return '<div class="lempty">'+(q?'一致する記録がないよ。':'まだないよ。')+'</div>';
@@ -1634,19 +1637,50 @@ if(typeof document!=='undefined'&&document.getElementById){
     h+='<button class="nowlink" data-goto="sum" style="color:#fff">保留・議題の編集は「まとめ」へ ›</button>';
     view.innerHTML=h;
   }
+  var recReqFilter='all',recReqShowAll=false;
+  function recDoneItems(){
+    return reqItems.filter(function(r){
+      return r.status==='done'||r.status==='cancelled'||r.status==='failed';
+    }).slice().sort(function(a,b){
+      var ta=Date.parse(a.created_at),tb=Date.parse(b.created_at);
+      if(isNaN(ta))ta=0;if(isNaN(tb))tb=0;
+      return tb-ta;
+    });
+  }
+  function recDoneBodyHtml(){
+    if(!reqLoaded)return '読み込み中…';
+    var all=recDoneItems();
+    if(!all.length)return '<div class="lempty">なし</div>';
+    var cntDone=0,cntStop=0;
+    all.forEach(function(r){if(r.status==='done')cntDone++;else cntStop++;});
+    var chips='<div class="reqchips recReqChips">'
+      +[['all','すべて '+all.length],['done','完了 '+cntDone],['stop','中止・失敗 '+cntStop]].map(function(c){
+        return '<button type="button" data-recreqf="'+c[0]+'"'+(recReqFilter===c[0]?' class="on"':'')+'>'+c[1]+'</button>';
+      }).join('')+'</div>';
+    var filtered=all.filter(function(r){
+      if(recReqFilter==='done')return r.status==='done';
+      if(recReqFilter==='stop')return r.status==='cancelled'||r.status==='failed';
+      return true;
+    });
+    if(!filtered.length)return chips+'<div class="lempty">この条件の依頼はないよ</div>';
+    var limit=10;
+    var shown=(recReqShowAll||filtered.length<=limit)?filtered:filtered.slice(0,limit);
+    var out=chips+shown.map(reqItemHtml).join('');
+    if(filtered.length>limit){
+      out+=recReqShowAll
+        ?'<button type="button" class="recMoreBtn" data-recreqmore="0">最新'+limit+'件だけ表示に戻す</button>'
+        :'<button type="button" class="recMoreBtn" data-recreqmore="1">残りの '+(filtered.length-limit)+'件を見る</button>';
+    }
+    return out;
+  }
   function renderRecords(){
     var view=$('view');
     if(!getTok()){renderShare();return;}
     var h=secWrap('giji','議事ログ',gijiHtml(),true);
     if(!talklogsTried){talklogsTried=true;loadTalklogs();}
     h+=secWrap('talklog','会話ログ（過去の記録）',talklogHtml(),false);
-    var fin=reqItems.filter(function(r){return r.status==='done'||r.status==='cancelled';});
-    var fb=!reqLoaded?'読み込み中…':(fin.length?fin.map(function(r){
-      return '<div class="reqItem"><div><span class="reqPill '+esc(r.status||'')+'">'+esc(reqStatusName(r.status))+'</span>'+esc(r.title||'（タイトルなし）')+'</div>'
-        +'<div class="reqMeta">'+esc(reqFromName(r.requester))+' → '+esc(reqToName(r))+'・'+esc(reqDateJst(r.created_at))+'</div>'
-        +(r.result_commit?'<div class="reqMeta">結果 commit '+esc(r.result_commit)+'</div>':'')+'</div>';
-    }).join(''):'<div class="lempty">なし</div>');
-    h+=secWrap('reqdone','終わった依頼'+(reqLoaded?cnt(fin.length):''),fb,false);
+    var fin=recDoneItems();
+    h+=secWrap('reqdone','終わった依頼'+(reqLoaded?cnt(fin.length):''),'<div id="recDoneBody">'+recDoneBodyHtml()+'</div>',false);
     var done=oneShareSectionHtml('保存ファイル');
     if(done){
       /* 保存ファイルのうち「完了・確定版」だけを記録として出す */
@@ -2151,6 +2185,15 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.id==='tabReq')setTab('req');
     else if(el.getAttribute&&el.getAttribute('data-goto'))setTab(el.getAttribute('data-goto'));
     else if(el.getAttribute&&el.getAttribute('data-reqfilter')){reqFilter=el.getAttribute('data-reqfilter');saveReqDraft();renderRequests();}
+    else if(el.closest&&el.closest('[data-recreqf]')){
+      recReqFilter=el.closest('[data-recreqf]').getAttribute('data-recreqf');
+      recReqShowAll=false;
+      var rb=$('recDoneBody');if(rb)rb.innerHTML=recDoneBodyHtml();
+    }
+    else if(el.closest&&el.closest('[data-recreqmore]')){
+      recReqShowAll=(el.closest('[data-recreqmore]').getAttribute('data-recreqmore')==='1');
+      var rb2=$('recDoneBody');if(rb2)rb2.innerHTML=recDoneBodyHtml();
+    }
     else if(el.closest&&el.closest('[data-reqto]')){
       var bTo=el.closest('[data-reqto]'),inTo=$('reqTo');
       if(inTo){inTo.value=bTo.getAttribute('data-reqto');}
