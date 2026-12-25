@@ -22,6 +22,30 @@ button.small{padding:5px 10px;font-size:13px}
 nav{display:flex}
 nav button{flex:1;border:none;border-radius:0;padding:10px 0;font-size:15px;color:#222;border-bottom:3px solid transparent;background:#fff}
 nav button.on{font-weight:bold;border-bottom-color:#06C755}
+/* 2026-12-25 第1段階：5タブ（いま／会話／依頼／まとめ／記録）。390px幅で1行に収める */
+nav button{font-size:15px;padding:11px 0;min-width:0;white-space:nowrap}
+nav button .tabn{display:inline-block;min-width:16px;margin-left:2px;padding:0 4px;border-radius:999px;background:#d43a2f;color:#fff;font-size:11px;line-height:16px;font-weight:bold;vertical-align:1px}
+.hbar .keybtn{flex:0 0 auto;font-size:12px;padding:4px 10px;color:#555;border-color:#ddd;background:#f7f7f7}
+.nowhead{font-size:13px;color:#fff;margin:0 2px 8px}
+.nowrow{display:flex;gap:6px;align-items:flex-start;padding:8px 0;border-top:1px solid #eee;font-size:15px}
+.nowrow:first-child{border-top:none}
+.nowrow .nt{flex:1;min-width:0;word-break:break-word}
+.nowrow .nm2{display:block;color:#666;font-size:13px;margin-top:2px}
+.nowdue{flex:0 0 auto;font-size:12px;font-weight:bold;border-radius:6px;padding:1px 6px;background:#eef2f6;color:#333;white-space:nowrap}
+.nowdue.over{background:#fde8e6;color:#c62828}
+.nowdue.soon{background:#fff3d6;color:#8a5a00}
+.nowlink{display:block;width:100%;text-align:left;border:none;background:#fff;color:#0066cc;font-size:14px;padding:8px 0 0;border-radius:0}
+.reqchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.reqchips button{padding:6px 12px;font-size:13px}
+.reqchips button.on{background:#06C755;color:#fff;border-color:#06C755;font-weight:bold}
+.reqGroup{font-size:14px;font-weight:bold;color:#444;margin:12px 0 2px;padding-top:6px}
+.reqPill{display:inline-block;font-size:12px;font-weight:bold;border-radius:6px;padding:0 6px;margin-right:4px;color:#fff;background:#6b7280}
+.reqPill.pending{background:#D97706}.reqPill.processing{background:#2563EB}.reqPill.done{background:#0F766E}.reqPill.failed{background:#DC2626}.reqPill.cancelled{background:#9CA3AF}.reqPill.hold{background:#7C3AED}
+.reqNote{font-size:12px;color:#666;margin:4px 0 0}
+.reqRouteWrap{display:none}
+.reqRouteWrap.on{display:block}
+.secedit{margin-top:10px;padding-top:8px;border-top:1px dashed #ddd;clear:both}
+@media (max-width:360px){nav button{font-size:14px}}
 #view{width:100%;max-width:430px;margin:0 auto;flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 10px 24px}
 .msg{display:flex;gap:8px;margin:0 0 14px;align-items:flex-start}
 .msg.mine{flex-direction:row-reverse}
@@ -182,19 +206,36 @@ pre.stxt{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-siz
   .mbody{max-width:70%}
   .msg.mine .mbody{max-width:74%}
   .sec-b{font-size:16px}
-  #view.sharemode{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}
+  /* h29：#view は高さが決まっているため、overflow:hidden のカードが行の縮みで潰れて次の行と重なっていた。行の高さを中身に合わせる */
+  #view.sharemode{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:max-content;align-content:start;gap:0 14px;align-items:start}
+  #view.sharemode>*{min-width:0}
   #view.sharemode .scard:last-child{grid-column:1/-1}
+}
+/* 2026-12-25 栞レビュー反映 */
+.hdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#8b7fd6;margin:0 6px 1px 0;vertical-align:middle}
+.readchip{display:inline-block;white-space:nowrap;margin:0 8px 2px 0}
+.nowstat{display:inline-block;border:1px solid #cfd6de;border-radius:6px;padding:0 6px;margin-top:3px;font-size:12px;color:#444;background:#f7f8fa;white-space:nowrap;max-width:100%}
+.lmeta .mi{display:inline-block;white-space:nowrap;max-width:100%;margin-right:10px}
+code.log-code{background:#f0f1f3;border:1px solid #e1e3e7;border-radius:5px;padding:0 4px;font-size:.92em;font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;word-break:break-word}
+code.log-code.log-code-short{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.fbar.giji-fbar{gap:4px;flex-wrap:nowrap}
+.fbar.giji-fbar button{flex:1 1 0;min-width:0;padding:6px 2px;font-size:13px;white-space:nowrap}
+@media (max-width:640px){
+  .grow{flex-direction:column;gap:2px}
+  .grow .gdt{font-size:12px;color:#555}
+  .grow .gt{width:100%}
 }
 </style>
 </head>
 <body>
 <header>
-  <div class="hbar"><h1>KAY掲示板</h1><span id="tokCtl"></span></div>
+  <div class="hbar"><h1>KAY掲示板</h1><button id="tabKey" class="keybtn" type="button">キー</button><span id="tokCtl"></span></div>
   <nav>
-    <button id="tabShare" class="on">共有</button>
+    <button id="tabNow" class="on">いま</button>
     <button id="tabChat">会話</button>
     <button id="tabReq">依頼</button>
-    <button id="tabKey">キー</button>
+    <button id="tabSum">まとめ</button>
+    <button id="tabRec">記録</button>
   </nav>
 </header>
 <main id="view"></main>
@@ -446,7 +487,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   var READ_KEY='ai-board-read-v1';
   var SHOWN_KEY='ai-board-shown-v1';
   var SENDER_KEY='ai-board-sender-v1';
-  var tab='share';
+  var tab='now';
   var msgs=[],boardSha=null,boardEtag=null,firstLoaded=false,firstUnreadId=null;
   var talkMsgs=[],talkSha=null,talkEtag=null;
   var API_ROOT='https://api.github.com/repos/pokoden/ai-board/contents/';
@@ -729,7 +770,7 @@ if(typeof document!=='undefined'&&document.getElementById){
         readsData={grokbot:o.grokbot||'',muse:o.muse||'',kosuke:o.kosuke||''};
         readsSha=r.json.sha;
         if(tab==='chat')renderChat(true);
-        if(tab==='share')renderShare();
+        if(isShareTab(tab))renderShare();
       }catch(e){}
     }).catch(function(){});
   }
@@ -1059,7 +1100,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(cardTexts[pth]!==undefined&&cardTexts[pth]!==null)return;
     cardTexts[pth]=null;
     apiGetJson(pth,null).then(function(r){cardTexts[pth]=b64ToUtf8(r.json.content);cardShas[pth]=r.json.sha;})
-    .catch(function(){cardTexts[pth]=false;}).then(function(){if(tab==='share'&&!cardEdit)renderShare();});
+    .catch(function(){cardTexts[pth]=false;}).then(function(){if(isShareTab(tab)&&!cardEdit)renderShare();});
   }
   function saveCard(){
     var ta=$('cardText');if(!ta||!cardEdit)return;
@@ -1090,7 +1131,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       }else{
         inner=secBodyHtml(s.body,s.title==='定期報告');
       }
-      if((s.title!=='パスワード'&&s.title!=='キー')||getSenderKey()==='muse'||getSenderKey()==='grokbot')inner+='<div style="margin-top:8px"><button class="small" data-secedit="'+esc(s.title)+'">このセクションを編集</button></div>';
+      if((s.title!=='パスワード'&&s.title!=='キー')||getSenderKey()==='muse'||getSenderKey()==='grokbot')inner+='<div class="secedit"><button class="small" data-secedit="'+esc(s.title)+'">このセクションを編集</button></div>';
       return secWrap('sec:'+s.title,(SEC_ICON[s.title]||'')+esc(s.title),inner,true,badge);
     }
     return '';
@@ -1114,12 +1155,12 @@ if(typeof document!=='undefined'&&document.getElementById){
       }else{
         inner=secBodyHtml(s.body);
       }
-      if((s.title!=='パスワード'&&s.title!=='キー')||getSenderKey()==='muse'||getSenderKey()==='grokbot')inner+='<div style="margin-top:8px"><button class="small" data-secedit="'+esc(s.title)+'">このセクションを編集</button></div>';
+      if((s.title!=='パスワード'&&s.title!=='キー')||getSenderKey()==='muse'||getSenderKey()==='grokbot')inner+='<div class="secedit"><button class="small" data-secedit="'+esc(s.title)+'">このセクションを編集</button></div>';
       return secWrap('sec:'+s.title,(SEC_ICON[s.title]||'')+esc(s.title),inner,s.title==='目次',badge);
     }).join('')+shelfHtml();
   }
   /* ----- リスト（lists.json） ----- */
-  var LISTS=[['ryosho','⬛ 幸輔さん確認待ち'],['gidai','議題'],['horyu','保留'],['routine','ルーティン']];
+  var LISTS=[['ryosho','<span class="hdot"></span>幸輔さん確認待ち'],['gidai','議題'],['horyu','保留'],['routine','ルーティン']];
   function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
   function autoGrowTa(el){if(!el)return;el.style.height='auto';el.style.height=Math.min(el.scrollHeight+2,220)+'px';}
   function itemTitle(it){
@@ -1163,7 +1204,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(it.status)meta.push('状態：'+it.status);
     var h='<div class="lcard"><div class="ltitle">'+(it.by?iconHtml(it.by)+' ':'')+esc(title)+'</div>';
     if(it.next)h+='<div class="lnext">次：'+esc(it.next)+'</div>';
-    if(meta.length)h+='<div class="lmeta">'+esc(meta.join('　'))+'</div>';
+    if(meta.length)h+='<div class="lmeta">'+meta.map(function(x){return '<span class="mi">'+esc(x)+'</span>';}).join('')+'</div>';
     if(showActions){
       h+='<details class="ledit"'+(isSaved?'':' open')+'><summary>経緯・編集</summary>'
         +'<label>題名</label><input data-lfield="'+key+'|'+esc(it.id)+'|title" value="'+esc(title==='（題名なし）'?'':title)+'">'
@@ -1276,7 +1317,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     chainOp(function(){
       return listsOp(function(o){var k=findIn(o[key],id);if(k>=0){done=o[key][k];o[key].splice(k,1);}},'共有リストの完了').then(function(){
         renderShare();
-        if(done&&(done.title||done.text))return gijiAppend('完了',who,label+'：'+itemTitle(done)).then(function(){if(tab==='share')renderShare();});
+        if(done&&(done.title||done.text))return gijiAppend('完了',who,label+'：'+itemTitle(done)).then(function(){if(isShareTab(tab))renderShare();});
       }).catch(function(){listErr(key,'完了にできなかった。もう一度試してね');});
     });
   }
@@ -1299,12 +1340,18 @@ if(typeof document!=='undefined'&&document.getElementById){
   }
   function rerenderShareSoft(){
     var a=document.activeElement;
-    if(tab==='share'&&!(a&&a.getAttribute&&a.getAttribute('data-litem')))renderShare();
+    if(isShareTab(tab)&&!(a&&a.getAttribute&&a.getAttribute('data-litem')))renderShare();
   }
   /* ----- ⑤ 議事ログ ----- */
   function prevMonthYmd(ymd){var y=+ymd.slice(0,4),m=+ymd.slice(5,7)-1;if(m<1){m=12;y--;}return y+'-'+('0'+m).slice(-2)+'-01';}
+  function logCodeHtml(html){
+    return String(html||'').split(/(<[^>]*>)/).map(function(part){
+      if(part.charAt(0)==='<')return part;
+      return part.replace(/`([^`\n]+)`/g,function(m,c){return '<code class="log-code'+(c.length<=24?' log-code-short':'')+'">'+c+'</code>';});
+    }).join('');
+  }
   function gijiHtml(){
-    var h='<div class="fbar"><button data-gf="" class="'+(gijiFilter===''?'on':'')+'">すべて</button>'
+    var h='<div class="fbar giji-fbar"><button data-gf="" class="'+(gijiFilter===''?'on':'')+'">すべて</button>'
       +GIJI_TYPES.map(function(t){return '<button data-gf="'+t+'" class="'+(gijiFilter===t?'on':'')+'">'+t+'</button>';}).join('')+'</div>'
       +'<div class="addform"><select id="gType">'+GIJI_TYPES.map(function(t){return '<option>'+t+'</option>';}).join('')+'</select>'
       +'<input id="gText" placeholder="1行で書く" enterkeyhint="done"><button class="small" id="gAdd">追加</button></div><div class="lerr" id="lerr_giji"></div>';
@@ -1313,7 +1360,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(!list.length)return h+'<div>まだないよ。</div>';
     return h+list.map(function(e){
       return '<div class="grow"><span class="gdt">'+esc(e.date)+'</span><div class="gt"><span class="lbl" style="background:'+(GIJI_COLORS[e.type]||'#2563EB')+'">'+esc(e.type)+'</span>'
-        +(e.who?iconHtml(e.who)+' ':'')+renderBody(e.text)+'</div></div>';
+        +(e.who?iconHtml(e.who)+' ':'')+logCodeHtml(renderBody(e.text))+'</div></div>';
     }).join('');
   }
   function loadGiji(){
@@ -1354,7 +1401,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   }
   function ryoshoSectionHtml(){
     var n=lists?activeItems('ryosho').length:0;
-    return secWrap('list:ryosho','⬛ 幸輔さん確認待ち'+(n?'<span class="countbadge">'+n+'件</span>':''),lists?listHtml('ryosho'):'読み込み中…',true);
+    return secWrap('list:ryosho','<span class="hdot"></span>幸輔さん確認待ち'+(n?'<span class="countbadge">'+n+'件</span>':''),lists?listHtml('ryosho'):'読み込み中…',true);
   }
   function fixedSectionsHtml(){
     var todayN=lists?derivedItems('today').length:0;
@@ -1367,13 +1414,120 @@ if(typeof document!=='undefined'&&document.getElementById){
       var n=lists?activeItems(l[0]).length:0;
       h+=secWrap('list:'+l[0],l[1]+(n?'<span class="countbadge">'+n+'件</span>':''),lists?listHtml(l[0]):'読み込み中…',l[0]!=='routine');
     });
-    h+=secWrap('giji','議事ログ',gijiHtml(),false);
     return h;
+  }
+  /* ===== 第1段階（2026-12-25）：5タブ化 ===== */
+  function isShareTab(t){return t==='now'||t==='sum'||t==='rec';}
+  var reqFilter='open',reqDraft=null,talklogsTried=false;
+  function cnt(n){return n?'<span class="countbadge">'+n+'件</span>':'';}
+  function dueInfo(it){
+    var due=itemDue(it);if(!due)return null;
+    var d=due.slice(0,10),today=jstNow().ymd;
+    var dd=Math.round((Date.parse(d+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);
+    if(isNaN(dd))return null;
+    return {due:due,date:d,days:dd};
+  }
+  function dueBadge(info){
+    if(!info)return '';
+    var cls=info.days<0?' over':(info.days<=3?' soon':'');
+    var lab=info.days<0?('期限切れ '+(-info.days)+'日'):(info.days===0?'今日':(info.days===1?'明日':info.due.slice(5)));
+    return '<span class="nowdue'+cls+'">'+esc(lab)+'</span>';
+  }
+  function nowRow(it,extra,info){
+    var owner=it.owner||'';
+    var st=it.status||'';
+    return '<div class="nowrow"><div class="nt">'+esc(itemTitle(it))+(owner?'<span class="nm2">担当：'+esc(owner)+'</span>':'')+(st?'<span class="nm2"><span class="nowstat">状態：'+esc(st)+'</span></span>':'')+'</div>'+dueBadge(info)+'</div>';
+  }
+  function unreadCount(){
+    if(!firstLoaded)return null;
+    var set=readSet(),n=0;
+    msgs.concat(talkMsgs).forEach(function(m){if(!set.has(m.id)&&m.sender!==getSenderKey())n++;});
+    return n;
+  }
+  function openReqItems(){
+    return reqItems.filter(function(r){return r.status!=='done'&&r.status!=='cancelled';});
+  }
+  function renderNow(){
+    var view=$('view');
+    if(!getTok()){renderShare();return;}
+    var h='<div class="nowhead">'+esc(jstNow().ymd.replace(/-/g,'/'))+' '+esc(jstNow().hm)+' 時点</div>';
+    /* 未読 */
+    var un=unreadCount();
+    var reads=[];
+    [['kosuke','幸輔さん'],['grokbot','梓'],['muse','結']].forEach(function(x){if(readsData[x[0]]){var rv=String(readsData[x[0]]||'').replace(/^\d{4}-(\d{2})-(\d{2})/,'$1/$2');reads.push('<span class="readchip">'+esc(x[1])+' '+esc(rv)+'</span>');}});
+    var ub=un===null?'<div class="lempty">読み込み中…</div>':'<div class="nowrow"><div class="nt">会話の未読（この端末）<span class="nm2">'+(reads.length?'既読の位置：'+reads.join(''):'')+'</span></div></div>';
+    ub+='<button class="nowlink" data-goto="chat">会話を開く ›</button>';
+    h+=secWrap('now:unread','未読'+(un?'<span class="countbadge">'+un+'件</span>':''),ub,true);
+    /* 確認待ち */
+    if(!lists){h+=secWrap('now:ryosho','<span class="hdot"></span>幸輔さん確認待ち','読み込み中…',true);}
+    else{
+      var ry=activeItems('ryosho');
+      h+=secWrap('now:ryosho','<span class="hdot"></span>幸輔さん確認待ち'+cnt(ry.length),ry.length?ry.map(function(it){return nowRow(it,it.status?'状態：'+it.status:'',dueInfo(it));}).join(''):'<div class="lempty">なし</div>',true);
+    }
+    /* 期限が近い保留（期限切れ・今日から3日以内） */
+    if(!lists){h+=secWrap('now:due','期限が近い保留','読み込み中…',true);}
+    else{
+      var near=[];
+      activeItems('horyu').forEach(function(it){var di=dueInfo(it);if(di&&di.days<=3)near.push({it:it,di:di});});
+      near.sort(function(a,b){return a.di.days-b.di.days;});
+      h+=secWrap('now:due','期限が近い保留（3日以内・期限切れ）'+cnt(near.length),near.length?near.map(function(x){return nowRow(x.it,x.it.status?'状態：'+x.it.status:'',x.di);}).join(''):'<div class="lempty">なし</div>',true);
+    }
+    /* 進行中の議題 */
+    if(!lists){h+=secWrap('now:gidai','進行中の議題','読み込み中…',true);}
+    else{
+      var gi=activeItems('gidai');
+      h+=secWrap('now:gidai','進行中の議題'+cnt(gi.length),gi.length?gi.map(function(it){return nowRow(it,it.status?'状態：'+it.status:'',dueInfo(it));}).join(''):'<div class="lempty">なし</div>',true);
+    }
+    /* 次のアクション（lists.json の next がある物だけ） */
+    if(!lists){h+=secWrap('now:next','次のアクション','読み込み中…',true);}
+    else{
+      var nx=[];
+      ['ryosho','gidai','horyu'].forEach(function(k){activeItems(k).forEach(function(it){if(it.next)nx.push(it);});});
+      h+=secWrap('now:next','次のアクション'+cnt(nx.length),nx.length?nx.map(function(it){return '<div class="nowrow"><div class="nt">'+esc(itemTitle(it))+'<span class="nm2">次：'+esc(it.next)+'</span></div></div>';}).join(''):'<div class="lempty">なし</div>',true);
+    }
+    /* 止まっている依頼 */
+    var op=openReqItems();
+    var rb=!reqLoaded?'<div class="lempty">読み込み中…</div>':(op.length?op.map(function(r){
+      return '<div class="nowrow"><div class="nt"><span class="reqPill '+esc(r.status||'')+'">'+esc(reqStatusName(r.status))+'</span>'+esc(r.title||'（タイトルなし）')+'<span class="nm2">'+esc(reqFromName(r.requester))+' → '+esc(reqToName(r))+'・'+esc(reqDateJst(r.created_at))+'</span></div></div>';
+    }).join(''):'<div class="lempty">なし</div>');
+    rb+='<button class="nowlink" data-goto="req">依頼を開く ›</button>';
+    h+=secWrap('now:req','終わっていない依頼'+(reqLoaded?cnt(op.length):''),rb,true);
+    h+='<button class="nowlink" data-goto="sum" style="color:#fff">保留・議題の編集は「まとめ」へ ›</button>';
+    view.innerHTML=h;
+  }
+  function renderRecords(){
+    var view=$('view');
+    if(!getTok()){renderShare();return;}
+    var h=secWrap('giji','議事ログ',gijiHtml(),true);
+    if(!talklogsTried){talklogsTried=true;loadTalklogs();}
+    h+=secWrap('talklog','会話ログ（過去の記録）',talklogHtml(),false);
+    var fin=reqItems.filter(function(r){return r.status==='done'||r.status==='cancelled';});
+    var fb=!reqLoaded?'読み込み中…':(fin.length?fin.map(function(r){
+      return '<div class="reqItem"><div><span class="reqPill '+esc(r.status||'')+'">'+esc(reqStatusName(r.status))+'</span>'+esc(r.title||'（タイトルなし）')+'</div>'
+        +'<div class="reqMeta">'+esc(reqFromName(r.requester))+' → '+esc(reqToName(r))+'・'+esc(reqDateJst(r.created_at))+'</div>'
+        +(r.result_commit?'<div class="reqMeta">結果 commit '+esc(r.result_commit)+'</div>':'')+'</div>';
+    }).join(''):'<div class="lempty">なし</div>');
+    h+=secWrap('reqdone','終わった依頼'+(reqLoaded?cnt(fin.length):''),fb,false);
+    var done=oneShareSectionHtml('保存ファイル');
+    if(done){
+      /* 保存ファイルのうち「完了・確定版」だけを記録として出す */
+      var secs=parseSections(shareAll()),body='';
+      secs.forEach(function(x){if(x.title==='保存ファイル')body=x.body;});
+      var parts=String(body||'').split(/^### /m),found='';
+      for(var i=1;i<parts.length;i++){var nl=parts[i].indexOf('\n');var head=(nl<0?parts[i]:parts[i].slice(0,nl)).trim();if(head.indexOf('完了')===0)found=(nl<0?'':parts[i].slice(nl+1)).trim();}
+      h+=secWrap('rec:files','保存ファイル（完了・確定版）',found?renderShareMd(found):'<div class="lempty">なし</div>',false);
+    }
+    view.innerHTML=h;
+  }
+  function updateTabBadges(){
+    var b=$('tabNow');if(!b)return;
+    var n=lists?activeItems('ryosho').length:0;
+    b.innerHTML='いま'+(n?'<span class="tabn">'+n+'</span>':'');
   }
   function renderShare(){
     var view=$('view');
     if(!getTok()){
-      view.innerHTML='<div class="vcard"><h3>共有（鍵つき）</h3><div class="kform">'
+      view.innerHTML='<div class="vcard"><h3>掲示板（鍵つき）</h3><div class="kform">'
         +'<input id="tk" type="password" autocomplete="off">'
         +'<button class="pri" id="saveTok">保存</button>'
         +'<div class="err" id="shareErr"></div></div></div>';
@@ -1409,8 +1563,11 @@ if(typeof document!=='undefined'&&document.getElementById){
     var ryoshoN=lists?activeItems('ryosho').length:0;
     var teikiHtml=oneShareSectionHtml('定期報告');
     var topHtml=(!lists||ryoshoN)?ryoshoSectionHtml()+teikiHtml:teikiHtml+ryoshoSectionHtml();
+    if(tab==='now'){renderNow();updateTabBadges();return;}
+    if(tab==='rec'){renderRecords();updateTabBadges();return;}
     view.innerHTML=topHtml+fixedSectionsHtml()+(shareText===null?'':(shareText===''&&!teikiText ? '<div class="scard">まだ中身がないよ。「編集」から作れるよ。</div>' : shareSectionsHtml()))
       +'<div class="scard"><button class="small" id="editShare">編集（見出しを足す・直す）</button></div>';
+    updateTabBadges();
     var ltas=view.querySelectorAll('textarea[data-litem]');
     for(var ti=0;ti<ltas.length;ti++)autoGrowTa(ltas[ti]);
   }
@@ -1418,7 +1575,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     if(!getTok())return Promise.resolve();
     return apiGetJson('share-sections.json',null).then(function(r){
       try{secTimes=JSON.parse(b64ToUtf8(r.json.content))||{};secTimesSha=r.json.sha;}catch(e){secTimes={};}
-      if(tab==='share')renderShare();
+      if(isShareTab(tab))renderShare();
     }).catch(function(){secTimes={};});
   }
   function putSecTimes(){
@@ -1462,7 +1619,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       var n=jstNow();var stamp=ct||(n.ymd+' '+n.hm);
       changedTitles.forEach(function(t){secTimes[t]=stamp;});
       secTimes.__h=cur;
-      putSecTimes().then(function(){if(tab==='share')renderShare();});
+      putSecTimes().then(function(){if(isShareTab(tab))renderShare();});
     });
   }
   function loadShareFrame(){
@@ -1483,7 +1640,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       if(e.code===404){teikiText=null;teikiSha=null;}
     });
     Promise.all([pShare,pTeiki]).then(function(rs){
-      if(tab==='share')renderShare();
+      if(isShareTab(tab))renderShare();
       if(rs[0]&&pt&&pt.then)pt.then(function(){syncSecTimesFromGit();});
     });
   }
@@ -1625,29 +1782,75 @@ if(typeof document!=='undefined'&&document.getElementById){
   }
   var REQ_TYPES=['プロンプト作成','プロンプト登録','服装/表情登録','アプリ修正','相談'];
   var reqItems=[],reqLoaded=false;
-  function reqAssigneeName(a){return a==='azusa'?'梓':(a==='yui'?'結':'2人');}
-  function reqStatusName(st){return {pending:'未処理',processing:'処理中',done:'完了',failed:'失敗',cancelled:'取り消し'}[st]||st;}
+  function reqAssigneeName(a){return {azusa:'梓',yui:'結',both:'全員（梓・結）',sui:'翠',shiori:'栞',all:'全員'}[a]||(a?String(a):'全員（梓・結）');}
+  function reqStatusName(st){return {pending:'未処理',processing:'処理中',done:'完了',failed:'失敗',cancelled:'取り消し',hold:'保留'}[st]||st;}
+  var REQ_WHO={kosuke:'幸輔さん',azusa:'梓',yui:'結',sui:'翠',shiori:'栞'};
+  function reqFromName(q){return q?(REQ_WHO[q]||String(q)):'幸輔さん';}
+  /* 表示用の宛先：任意欄 target があればそれを優先し、無ければ既存の assignee をそのまま読む */
+  function reqToName(r){
+    var t=r&&r.target;
+    if(t){
+      var base={all:'全員',azusa:'梓',yui:'結',sui:'翠',shiori:'栞'}[t]||String(t);
+      if(t==='shiori'&&r.shiori_route&&r.shiori_route!=='auto')base+='（'+(r.shiori_route==='app'?'アプリ版':(r.shiori_route==='api'?'API版':String(r.shiori_route)))+'）';
+      return base;
+    }
+    return reqAssigneeName(r?r.assignee:'');
+  }
   function reqDateJst(v){var d=new Date(v);if(isNaN(d))return String(v||'').slice(0,16).replace('T',' ');var p={};new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).forEach(function(x){p[x.type]=x.value;});return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute;}
-  function renderRequests(){
-    var view=$('view');
-    var form='<div class="vcard reqForm"><h3>依頼を出す</h3>'
-      + '<label>宛先</label><select id="reqAssignee"><option value="both" selected>2人</option><option value="azusa">梓</option><option value="yui">結</option></select>'
-      +'<label>タイトル</label><input id="reqTitle" placeholder="短く書く">'
-      +'<label>本文</label><textarea id="reqBody" placeholder="やってほしい事を書く"></textarea>'
-      +'<label>画像</label><input id="reqFiles" type="file" accept="image/*" multiple>'
-      + '<label><input id="reqUrgent" type="checkbox" checked style="width:auto"> 急ぎ</label>'
-      +'<button class="pri" id="reqSend">依頼を送る</button><div class="err" id="reqMsg"></div></div>';
-    var list='<div class="vcard"><h3>依頼一覧</h3>'+(reqLoaded?(reqItems.length?reqItems.map(function(r){
+  function reqItemHtml(r){
       var canEdit=r.status==='pending';
-      return '<div class="reqItem"><div><span class="reqStatus">'+esc(reqStatusName(r.status))+'</span> '+esc(r.title||'（タイトルなし）')+'</div>'
-        +'<div class="reqMeta">'+esc(r.type||'')+'・宛先 '+esc(reqAssigneeName(r.assignee))+'・'+esc(reqDateJst(r.created_at))+(r.urgent?'・急ぎ':'')+'</div>'
+      return '<div class="reqItem"><div><span class="reqPill '+esc(r.status||'')+'">'+esc(reqStatusName(r.status))+'</span>'+(r.urgent?'<span class="reqPill failed">急ぎ</span>':'')+esc(r.title||'（タイトルなし）')+'</div>'
+        +'<div class="reqMeta">'+(r.type?esc(r.type)+'・':'')+esc(reqFromName(r.requester))+' → 宛先 '+esc(reqToName(r))+'・'+esc(reqDateJst(r.created_at))+'</div>'
         +(r.body?'<div>'+esc(r.body)+'</div>':'')
         +(r.result_commit?'<div class="reqMeta">結果 commit '+esc(r.result_commit)+'</div>':'')
         +(r.error?'<div class="err">'+esc(r.error)+'</div>':'')
         +(canEdit?'<details><summary>直す・取り消す</summary><label>タイトル</label><input id="reqTitle_'+esc(r.id)+'" value="'+esc(r.title||'')+'"><label>本文</label><textarea id="reqBody_'+esc(r.id)+'">'+esc(r.body||'')+'</textarea><button class="small" data-reqsave="'+esc(r.id)+'">保存</button> <button class="small" data-reqcancel="'+esc(r.id)+'">取り消す</button></details>':'')
         +'</div>';
-    }).join(''):'<div>まだ依頼はないよ</div>'):'<div>読み込み中…</div>')+'</div>';
-    view.innerHTML=form+list;
+  }
+  function saveReqDraft(){
+    var t=$('reqTitle');if(!t)return;
+    reqDraft={to:($('reqTo')||{}).value,route:($('reqRoute')||{}).value,type:($('reqType')||{}).value,title:t.value,body:($('reqBody')||{}).value,urgent:($('reqUrgent')||{}).checked};
+  }
+  function renderRequests(){
+    var view=$('view');
+    var d=reqDraft||{to:'all',route:'auto',type:'',urgent:false,title:'',body:''};
+    function sel(v,x){return v===x?' selected':'';}
+    var form='<div class="vcard reqForm"><h3>依頼を出す</h3>'
+      + '<label>だれに頼む？</label><select id="reqTo">'
+      + '<option value="all"'+sel(d.to,'all')+'>全員</option><option value="azusa"'+sel(d.to,'azusa')+'>梓</option><option value="yui"'+sel(d.to,'yui')+'>結</option><option value="sui"'+sel(d.to,'sui')+'>翠</option><option value="shiori"'+sel(d.to,'shiori')+'>栞</option></select>'
+      + '<div class="reqRouteWrap'+(d.to==='shiori'?' on':'')+'" id="reqRouteWrap"><label>栞のどちらに頼む？（ふだんは自動のまま）</label><select id="reqRoute">'
+      + '<option value="auto"'+sel(d.route||'auto','auto')+'>自動（おまかせ）</option><option value="app"'+sel(d.route,'app')+'>アプリ版栞</option><option value="api"'+sel(d.route,'api')+'>API版栞</option></select></div>'
+      + '<p class="reqNote" id="reqToNote"></p>'
+      + '<label>種類</label><select id="reqType"><option value=""'+sel(d.type||'','')+'>選ばない</option>'+REQ_TYPES.map(function(t){return '<option value="'+esc(t)+'"'+sel(d.type,t)+'>'+esc(t)+'</option>';}).join('')+'</select>'
+      +'<label>タイトル</label><input id="reqTitle" placeholder="短く書く" value="'+esc(d.title||'')+'">'
+      +'<label>本文</label><textarea id="reqBody" placeholder="やってほしい事を書く">'+esc(d.body||'')+'</textarea>'
+      +'<label>画像</label><input id="reqFiles" type="file" accept="image/*" multiple>'
+      + '<label><input id="reqUrgent" type="checkbox"'+(d.urgent?' checked':'')+' style="width:auto"> 急ぎ</label>'
+      +'<button class="pri" id="reqSend">依頼を送る</button><div class="err" id="reqMsg"></div></div>';
+    var chips='<div class="reqchips">'
+      +[['open','終わっていない'],['done','終わった'],['all','全部']].map(function(c){return '<button data-reqfilter="'+c[0]+'"'+(reqFilter===c[0]?' class="on"':'')+'>'+c[1]+'</button>';}).join('')
+      +'</div>';
+    var shown=reqItems.filter(function(r){
+      var fin=r.status==='done'||r.status==='cancelled';
+      return reqFilter==='all'||(reqFilter==='done'?fin:!fin);
+    });
+    var kosuke=shown.filter(function(r){return !r.requester||r.requester==='kosuke';});
+    var ai=shown.filter(function(r){return r.requester&&r.requester!=='kosuke';});
+    var body;
+    if(!reqLoaded)body='<div>読み込み中…</div>';
+    else if(!shown.length)body='<div class="lempty">'+(reqItems.length?'この条件の依頼はないよ':'まだ依頼はないよ')+'</div>';
+    else body='<div class="reqGroup">幸輔さんからの依頼（'+kosuke.length+'件）</div>'+(kosuke.length?kosuke.map(reqItemHtml).join(''):'<div class="lempty">なし</div>')
+      +'<div class="reqGroup">AI同士の依頼（'+ai.length+'件）</div>'+(ai.length?ai.map(reqItemHtml).join(''):'<div class="lempty">なし</div>');
+    view.innerHTML=form+'<div class="vcard"><h3>依頼一覧</h3>'+chips+body+'</div>';
+    updateReqToNote();
+  }
+  function updateReqToNote(){
+    var sel=$('reqTo'),note=$('reqToNote'),wrap=$('reqRouteWrap');if(!sel||!note)return;
+    var v=sel.value;
+    if(wrap)wrap.className='reqRouteWrap'+(v==='shiori'?' on':'');
+    note.textContent=(v==='sui'||v==='shiori')
+      ? '翠・栞への自動通知は準備中です。届くまでは、梓・結にも届く形で登録します。'
+      : (v==='all'?'全員あて（今は梓・結に自動通知されます。翠・栞への自動通知は準備中です）':'');
   }
   function loadRequests(){
     fetch(API_ROOT+'requests',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok()}})
@@ -1662,8 +1865,8 @@ if(typeof document!=='undefined'&&document.getElementById){
       }));
     }).then(function(items){
       reqItems=items.filter(Boolean).sort(function(a,b){return String(b.created_at||'')<String(a.created_at||'')?-1:1;});
-      reqLoaded=true;if(tab==='req')renderRequests();
-    }).catch(function(){reqLoaded=true;if(tab==='req')renderRequests();});
+      reqLoaded=true;if(tab==='req')renderRequests();else if(tab==='now'||tab==='rec')renderShare();
+    }).catch(function(){reqLoaded=true;if(tab==='req')renderRequests();else if(tab==='now'||tab==='rec')renderShare();});
   }
   function putBytes(path,blob,message){
     return blob.arrayBuffer().then(function(buf){
@@ -1706,10 +1909,16 @@ if(typeof document!=='undefined'&&document.getElementById){
       });
     });
     chain.then(function(){
-      var req={id:id,created_at:now.toISOString(),requester:'kosuke',assignee:$('reqAssignee').value,type:'',title:title,body:body,images:images,urgent:!!$('reqUrgent').checked,status:'pending',result_commit:'',error:'',updated_at:now.toISOString()};
+      var to=($('reqTo')||{}).value||'all';
+      /* 既存の通知処理は幸輔さん発の assignee を azusa／yui／both しか扱わないため、assignee は既存値だけを書く。
+         全員・翠・栞あては assignee:'both'（従来の2人あて）にし、希望の宛先は任意欄 target に書く。 */
+      var assignee=(to==='azusa'||to==='yui')?to:'both';
+      var req={id:id,created_at:now.toISOString(),requester:'kosuke',assignee:assignee,type:(($('reqType')||{}).value||''),title:title,body:body,images:images,urgent:!!$('reqUrgent').checked,status:'pending',result_commit:'',error:'',updated_at:now.toISOString()};
+      if(to!=='azusa'&&to!=='yui')req.target=to;
+      if(to==='shiori')req.shiori_route=(($('reqRoute')||{}).value||'auto');
       return putBytes('requests/'+id+'.json',new Blob([JSON.stringify(req,null,2)+'\n'],{type:'application/json'}),'依頼を追加');
     }).then(function(){
-      msg.textContent='受け付けたよ（'+id+'）';btn.disabled=false;loadRequests();
+      msg.textContent='受け付けたよ（'+id+'）';btn.disabled=false;reqDraft=null;loadRequests();
     }).catch(function(e){msg.textContent='送れなかった。もう一度試してね';btn.disabled=false;});
   }
   function updateRequest(id,fn){
@@ -1720,17 +1929,20 @@ if(typeof document!=='undefined'&&document.getElementById){
   }
   /* ----- タブ ----- */
   function setTab(t){
+    if(tab==='req'&&t!=='req')saveReqDraft();
     tab=t;
-    $('view').classList.toggle('sharemode',t==='share');
+    $('view').classList.toggle('sharemode',t==='sum');
+    $('tabNow').className=t==='now'?'on':'';
     $('tabChat').className=t==='chat'?'on':'';
-    $('tabShare').className=t==='share'?'on':'';
-    $('tabKey').className=t==='key'?'on':'';
+    $('tabSum').className=t==='sum'?'on':'';
+    $('tabRec').className=t==='rec'?'on':'';
     $('tabReq').className=t==='req'?'on':'';
+    updateTabBadges();
     renderBar('');
     if(t!=='chat'){newCount=0;}
     showBadge();
     if(t==='chat'){renderChat(false);if(firstLoaded)positionInitial();else{loadBoard();loadReads();}loadTalk();}
-    else if(t==='share'){renderShare();loadShareFrame();}
+    else if(isShareTab(t)){renderShare();loadShareFrame();if(t==='now'||t==='rec')loadRequests();}
     else if(t==='key'){renderKey();}
     else if(t==='req'){renderRequests();loadRequests();}
   }
@@ -1738,9 +1950,13 @@ if(typeof document!=='undefined'&&document.getElementById){
   document.addEventListener('click',function(ev){
     var el=ev.target;
     if(el.id==='tabChat')setTab('chat');
-    else if(el.id==='tabShare')setTab('share');
+    else if(el.id==='tabNow')setTab('now');
+    else if(el.id==='tabSum')setTab('sum');
+    else if(el.id==='tabRec')setTab('rec');
     else if(el.id==='tabKey')window.open('../key/','_blank');
     else if(el.id==='tabReq')setTab('req');
+    else if(el.getAttribute&&el.getAttribute('data-goto'))setTab(el.getAttribute('data-goto'));
+    else if(el.getAttribute&&el.getAttribute('data-reqfilter')){reqFilter=el.getAttribute('data-reqfilter');saveReqDraft();renderRequests();}
     else if(el.id==='reqSend')submitRequest();
     else if(el.getAttribute&&el.getAttribute('data-attachx')!==null){var ax=+el.getAttribute('data-attachx');var gone=attachStrip.splice(ax,1)[0];var ta3=$('ta');if(ta3&&gone)ta3.value=ta3.value.replace(gone.md+'\n','');renderAttachStrip();}
     else if(el.getAttribute&&el.getAttribute('data-reqsave')){var rid=el.getAttribute('data-reqsave');updateRequest(rid,function(r){r.title=($('reqTitle_'+rid).value||'').trim();r.body=($('reqBody_'+rid).value||'').trim();});}
@@ -1766,7 +1982,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.id==='saveTok'){
       var v=($('tk').value||'').trim();
       if(!v){var er=$('barErr')||$('shareErr');if(er)er.textContent='トークンを入れてね';return;}
-      setTok(v);renderTokCtl();renderBar('');firstLoaded=false;loadBoard();loadTalk();loadReads();if(tab==='share'){renderShare();loadShareFrame();}
+      setTok(v);renderTokCtl();renderBar('');firstLoaded=false;loadBoard();loadTalk();loadReads();if(isShareTab(tab)){renderShare();loadShareFrame();if(tab==='now'||tab==='rec')loadRequests();}
     }
     else if(el.id==='delTok'){clearTok();teikiText=null;teikiSha=null;cardTexts={};cardShas={};cardEdit=null;boardSha=null;boardEtag=null;talkSha=null;talkEtag=null;talkMsgs=[];talkLoadedOnce=false;shownIds=null;readsEtag=null;lists=null;gijiEntries=null;talklogs={board:null,app:null};firstLoaded=false;msgs=[];try{localStorage.removeItem('aib2-board');localStorage.removeItem('aib2-talk');}catch(e){}shareText=null;shareSha=null;shareEditing=false;shareEditTitle=null;$('view').innerHTML='';renderTokCtl();renderBar('');}
     else if(el.id==='markReadBtn'){updateReads(visibleLatest(),true);}else if(el.id==='sendBtn')sendPost();
@@ -1823,6 +2039,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   document.addEventListener('change',function(ev){
     if(ev.target&&ev.target.id==='senderSel'){setSenderKey(ev.target.value);var taEl=$('ta');var keep=taEl?taEl.value:'';renderBar('');var taEl2=$('ta');if(taEl2)taEl2.value=keep;}
     if(ev.target&&ev.target.id==='destSel')setDest(ev.target.value);
+    if(ev.target&&ev.target.id==='reqTo')updateReqToNote();
     if(ev.target&&ev.target.id==='fileIn'){var fs=ev.target.files?Array.prototype.slice.call(ev.target.files):[];ev.target.value='';if(fs.length)uploadFiles(fs);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-litem')){var li2=ev.target.getAttribute('data-litem').split('|');saveListText(li2[0],li2[1],ev.target.value);}
     if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-lfield')){var lf=ev.target.getAttribute('data-lfield').split('|');saveListField(lf[0],lf[1],lf[2],ev.target.value);}
@@ -1956,7 +2173,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     }catch(e){}
   }
   renderTokCtl();
-  setTab('share');
+  setTab('now');
   if(getTok()){loadBoard();loadTalk();loadReads();}
 })();
 }
