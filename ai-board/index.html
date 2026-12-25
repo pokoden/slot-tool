@@ -760,6 +760,24 @@ main { overflow-x: clip; }
   padding: 7px 8px; border-radius: 999px; cursor: pointer;
 }
 .seg button.active { background: var(--card); color: var(--accent); box-shadow: var(--shadow); }
+/* 知識本 */
+.book-tools { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.book-tools .search-box { flex: 1; margin-bottom: 0; min-width: 0; }
+.book-add { flex: none; white-space: nowrap; }
+.book-count { font-size: 11px; color: var(--sub); margin: 0 2px 6px; }
+.book-row { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; margin-bottom: 6px; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.book-row .book-name { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.book-row .book-file { font-size: 11px; color: var(--sub); margin-top: 2px; }
+.book-row .book-desc { font-size: 12px; color: var(--sub); margin-top: 3px; line-height: 1.45; }
+.book-row.book-index { border-color: var(--accent); }
+.book-badge { display: inline-block; font-size: 10.5px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 8px; margin-right: 6px; vertical-align: 1px; }
+.book-theme { font-size: 12px; font-weight: 700; color: var(--accent); margin: 10px 2px 5px; }
+.book-form label { display: block; font-size: 12px; font-weight: 600; color: var(--sub); margin: 8px 0 4px; }
+.book-form input, .book-form textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--card); color: var(--ink); }
+.book-form textarea { min-height: 260px; font-family: inherit; line-height: 1.6; }
+.book-err { color: #c0392b; font-size: 12px; margin-top: 6px; min-height: 1em; }
+.book-path { font-size: 11px; color: var(--sub); margin-bottom: 6px; overflow-wrap: anywhere; }
+#cardEditText, #bookEditText { width: 100%; box-sizing: border-box; }
 .room-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
 .room-bar .seg { flex: 1; margin-bottom: 0; min-width: 0; }
 .chat-tools { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
@@ -1469,7 +1487,11 @@ var state = {
   selectedMsg: null,
   pendingPosts: [],
   loaded: { news: false, chat: false, log: false },
-  cardCache: {}
+  cardCache: {},
+  cardPane: 'card',
+  books: null,
+  bookQuery: '',
+  bookIndex: null
 };
 try { state.chatFilter = localStorage.getItem('aib-chat-filter') || 'for'; } catch (e) {}
 try {
@@ -2631,9 +2653,133 @@ function renderLog() {
     return;
   }
   if (f === 'card') {
+    var seg = '<div class="seg" id="cardPaneSeg"><button type="button" data-cp="card"' + (state.cardPane !== 'books' ? ' class="active"' : '') + '>カード</button><button type="button" data-cp="books"' + (state.cardPane === 'books' ? ' class="active"' : '') + '>知識本</button></div>';
+    if (state.cardPane === 'books') { box.innerHTML = seg + renderBooksHtml(); return; }
     var paths = cardPaths(state.share || '');
-    box.innerHTML = paths.map(function (p) { return '<button type="button" class="file-link" data-card="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') || '<div class="empty">カードはありません</div>';
+    box.innerHTML = seg + (paths.map(function (p) { return '<button type="button" class="file-link" data-card="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') || '<div class="empty">カードはありません</div>');
   }
+}
+
+/* ===== 知識本（grok/） ===== */
+var BOOK_INDEX = '00_もくじ.md';
+var BOOK_PATH_RE = /^grok\/[^\/\\]+\.md$/;
+function bookSafeName(name) {
+  var n = String(name || '').trim();
+  if (/\.md$/i.test(n)) n = n.slice(0, -3).trim();
+  if (!n) return '';
+  if (/[\/\\\u0000-\u001f]/.test(n) || n.indexOf('..') >= 0 || n.charAt(0) === '.') return '';
+  if (n.length > 80) return '';
+  return n + '.md';
+}
+function bookTitle(name) {
+  return String(name || '').replace(/\.md$/i, '');
+}
+function renderBookMd(text) {
+  var lines = String(text || '').split(/\r?\n/).map(function (ln) {
+    var m;
+    if (m = ln.match(/^###\s+(.*)$/)) return '◇ ' + m[1];
+    if (m = ln.match(/^##\s+(.*)$/)) return '◆ ' + m[1];
+    if (m = ln.match(/^#\s+(.*)$/)) return '◆◆ ' + m[1];
+    if (/^\s*[-*]\s+/.test(ln)) ln = ln.replace(/^(\s*)[-*]\s+/, '$1・');
+    return ln.replace(/`([^`]+)`/g, '$1');
+  });
+  return renderMd(lines.join('\n'));
+}
+function parseBookIndex(md) {
+  var map = {}, theme = {};
+  var cur = '';
+  String(md || '').split(/\r?\n/).forEach(function (line) {
+    var h = line.match(/^##\s+(.+)$/);
+    if (h) { cur = h[1].trim(); return; }
+    var m = line.match(/^\s*-\s*`([^`]+\.md)`\s*[：:]\s*(.*)$/);
+    if (m) { map[m[1].trim()] = m[2].trim(); theme[m[1].trim()] = cur; }
+  });
+  return { desc: map, theme: theme };
+}
+function loadBooks(force) {
+  if (state.books && !force) return Promise.resolve(state.books);
+  return apiGetJson('grok', null).then(function (r) {
+    var arr = (r && Array.isArray(r.json)) ? r.json : [];
+    state.books = arr.filter(function (x) { return x && x.type === 'file' && /\.md$/i.test(x.name) && x.name.indexOf('/') < 0; }).map(function (x) { return x.name; });
+    return apiGetText('grok/' + BOOK_INDEX).then(function (x) { state.bookIndex = parseBookIndex(x.text); }).catch(function () { state.bookIndex = null; });
+  }).then(function () { return state.books; });
+}
+function renderBooksHtml() {
+  var h = '<div class="book-tools"><div class="search-box"><span style="color:#8a958f;font-size:13px;white-space:nowrap;">検索</span><input type="search" id="bookSearch" placeholder="本の名前で絞り込み" value="' + esc(state.bookQuery || '') + '"></div>'
+    + '<button type="button" class="mini-btn pri book-add" id="bookAddBtn">＋ 新しい本を追加</button></div>';
+  if (!state.books) {
+    h += '<div class="empty" id="bookLoading">知識本を読み込んでいます</div>';
+    loadBooks().then(function () { if (state.logFilter === 'card' && state.cardPane === 'books') renderLog(); }).catch(function () {
+      var el = $('bookLoading'); if (el) el.textContent = '知識本を読めませんでした';
+    });
+    return h;
+  }
+  var idx = state.bookIndex || { desc: {}, theme: {} };
+  var q = String(state.bookQuery || '').trim().toLowerCase();
+  function match(n) {
+    if (!q) return true;
+    var hay = (n + ' ' + bookTitle(n) + ' ' + (idx.desc[n] || '') + ' ' + (idx.theme[n] || '')).toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }
+  function row(n, isIndex) {
+    var desc = isIndex ? 'テーマ別に全冊を並べた目次です。まずここから探してください。' : (idx.desc[n] || '');
+    return '<button type="button" class="book-row' + (isIndex ? ' book-index' : '') + '" data-book="' + esc(n) + '">'
+      + '<div class="book-name">' + (isIndex ? '<span class="book-badge">目次</span>' : '') + esc(bookTitle(n)) + '</div>'
+      + '<div class="book-file">grok/' + esc(n) + '</div>'
+      + (desc ? '<div class="book-desc">' + esc(desc) + '</div>' : '')
+      + '</button>';
+  }
+  var names = state.books.slice();
+  var hasIndex = names.indexOf(BOOK_INDEX) >= 0;
+  var rest = names.filter(function (n) { return n !== BOOK_INDEX; }).sort(function (a, b) { return a.localeCompare(b, 'ja'); });
+  var shown = 0;
+  if (hasIndex && match(BOOK_INDEX)) { h += row(BOOK_INDEX, true); shown++; }
+  var groups = [], gmap = {};
+  rest.forEach(function (n) {
+    if (!match(n)) return;
+    var t = idx.theme[n] || '目次に載っていない本';
+    if (!gmap[t]) { gmap[t] = []; groups.push(t); }
+    gmap[t].push(n);
+  });
+  groups.sort(function (a, b) { return a.localeCompare(b, 'ja'); });
+  groups.forEach(function (t) {
+    h += '<div class="book-theme">' + esc(t) + '</div>';
+    gmap[t].forEach(function (n) { h += row(n, false); shown++; });
+  });
+  h = '<div class="book-count">知識本 ' + rest.length + '冊' + (q ? '（絞り込み ' + shown + '件）' : '') + '</div>' + h;
+  if (!shown) h += '<div class="empty">見つかりませんでした</div>';
+  return h;
+}
+function openBook(name) {
+  var safe = bookSafeName(name);
+  if (!safe || safe !== name) { showToast('この本は開けません'); return; }
+  var path = 'grok/' + safe;
+  apiGetText(path).then(function (x) {
+    state.cardCache[path] = x;
+    openDetail(bookTitle(safe), '<div class="book-path">grok/' + esc(safe) + '</div><div class="md" id="cardView">' + renderBookMd(x.text) + '</div><div class="act-row"><button type="button" class="mini-btn" id="bookEditBtn" data-bookpath="' + esc(path) + '">編集</button></div>');
+  }).catch(function () { showToast('知識本を開けませんでした'); });
+}
+function openBookAdd() {
+  openDetail('新しい知識本を追加', '<div class="book-form"><label for="bookNewName">ファイル名（grok/ の中に保存します）</label><input type="text" id="bookNewName" placeholder="例：17_新しい本" autocomplete="off"><label for="bookNewText">本文</label><textarea id="bookNewText" placeholder="本の中身を書いてください"></textarea><div class="book-err" id="bookNewErr"></div><div class="act-row"><button type="button" class="mini-btn pri" id="bookNewSaveBtn">保存</button></div></div>');
+}
+function saveNewBook() {
+  var err = $('bookNewErr');
+  var safe = bookSafeName($('bookNewName').value);
+  var text = $('bookNewText').value;
+  if (!safe) { err.textContent = 'ファイル名が使えません。「/」や「..」は使えません。'; return; }
+  if (!text.trim()) { err.textContent = '本文を書いてください。'; return; }
+  var path = 'grok/' + safe;
+  err.textContent = '';
+  apiGetJson(path, null).then(function () {
+    err.textContent = '同じ名前の本がもうあります。編集するか、別の名前にしてください。';
+  }).catch(function (e) {
+    if (!e || e.code !== 404) { err.textContent = '確認できませんでした。'; return; }
+    return apiPut(path, text, null, '知識本を追加: ' + safe).then(function () {
+      showToast('知識本を追加しました');
+      closeAllSheets();
+      return loadBooks(true).then(function () { renderLog(); });
+    }).catch(function () { err.textContent = '保存できませんでした。'; });
+  });
 }
 function loadLog() {
   if (!getTok()) { renderLog(); return; }
@@ -3060,6 +3206,16 @@ function bindUi() {
     }
     var cardb = e.target.closest('[data-card]');
     if (cardb) { openCard(cardb.getAttribute('data-card')); return; }
+    var bookb = e.target.closest('[data-book]');
+    if (bookb) { openBook(bookb.getAttribute('data-book')); return; }
+    var cpb = e.target.closest('[data-cp]');
+    if (cpb) {
+      state.cardPane = cpb.getAttribute('data-cp') === 'books' ? 'books' : 'card';
+      if (state.cardPane === 'books') loadBooks(true).then(function () { renderLog(); }).catch(function () { renderLog(); });
+      else renderLog();
+      return;
+    }
+    if (e.target.closest('#bookAddBtn')) { openBookAdd(); return; }
     var mt = e.target.closest('[data-meeting]');
     if (mt) {
       var mp = mt.getAttribute('data-meeting');
@@ -3098,6 +3254,26 @@ function bindUi() {
         openCard(p);
       }).catch(function () { showToast('保存できませんでした'); });
     }
+    if (e.target.id === 'bookEditBtn') {
+      var bpath = e.target.getAttribute('data-bookpath');
+      var bc = state.cardCache[bpath];
+      if (!bc || !BOOK_PATH_RE.test(bpath) || bpath.indexOf('..') >= 0) return;
+      $('detailBody').innerHTML = '<div class="book-path">' + esc(bpath) + '</div><textarea id="bookEditText" style="min-height:320px">' + esc(bc.text) + '</textarea><div class="act-row"><button type="button" class="mini-btn pri" id="bookSaveBtn" data-bookpath="' + esc(bpath) + '">保存</button></div>';
+      return;
+    }
+    if (e.target.id === 'bookSaveBtn') {
+      var bp = e.target.getAttribute('data-bookpath');
+      var bc2 = state.cardCache[bp];
+      if (!BOOK_PATH_RE.test(bp) || bp.indexOf('..') >= 0) { showToast('この本は保存できません'); return; }
+      apiPut(bp, $('bookEditText').value, bc2 && bc2.sha, '知識本を更新: ' + bp.slice(5)).then(function () {
+        showToast('保存しました');
+        if (bp === 'grok/' + BOOK_INDEX) state.bookIndex = null;
+        openBook(bp.slice(5));
+        loadBooks(true).then(function () { renderLog(); }).catch(function () {});
+      }).catch(function () { showToast('保存できませんでした'); });
+      return;
+    }
+    if (e.target.id === 'bookNewSaveBtn') { saveNewBook(); return; }
     var gf = e.target.closest('[data-ghfile]');
     if (gf) {
       e.preventDefault();
@@ -3164,6 +3340,15 @@ function bindUi() {
   $('markReadBtn').addEventListener('click', markReads);
 
   $('logSearch').addEventListener('input', function () { state.logQuery = $('logSearch').value; renderLog(); });
+  $('logList').addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'bookSearch') {
+      state.bookQuery = e.target.value;
+      var pos = e.target.selectionStart;
+      renderLog();
+      var inp = $('bookSearch');
+      if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (err) {} }
+    }
+  });
   $('logChips').addEventListener('click', function (e) {
     var b = e.target.closest('.chip'); if (!b) return;
     state.logFilter = b.getAttribute('data-lf');
