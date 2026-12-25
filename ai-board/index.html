@@ -253,6 +253,13 @@ code.log-code.log-code-short{white-space:nowrap;overflow-wrap:normal;word-break:
 .reqDetBody label{display:block;font-size:13px;color:#555;margin:8px 0 3px}
 .reqDetBody input,.reqDetBody textarea{display:block;width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:8px;font-family:inherit;background:#fff;color:#222}
 .reqDetBody textarea{min-height:70px;resize:vertical}
+.sec.sec-zero{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:rgba(255,255,255,.88);border-radius:12px}
+.sz-lab{font-size:13px;color:#5a6270;min-width:0;overflow-wrap:anywhere}
+.sz-note{font-size:12px;color:#6c7583;white-space:nowrap}
+.sz-btn{background:none;border:0;color:#2563EB;font-size:13px;padding:0;white-space:nowrap;cursor:pointer}
+.nowrow.nowrow-urgent{border:1px solid #9aa5b4;border-radius:8px;padding:8px 10px;margin:4px 0;background:#fbfcfd}
+.nowrow.nowrow-urgent .nt-main{font-weight:700}
+.lmeta .mi.mi-muted{color:#6c7583;border:1px dashed #cfd6de;border-radius:5px;padding:0 5px;font-size:.9em}
 </style>
 </head>
 <body>
@@ -363,21 +370,46 @@ function iconHtml(key){
   return '<span class="ric" style="background:'+s.color+'">'+(s.icon?'<img src="'+esc(s.icon)+'" alt="" onerror="this.style.display=\'none\'">':'')+esc(s.short)+'</span>';
 }
 var GIJI_TYPES=['議題','決定','作成','修正','停止','完了'];
-var GIJI_COLORS={'議題':'#2563EB','決定':'#DC2626','作成':'#059669','修正':'#D97706','停止':'#7C3AED','完了':'#0F766E'};
+var GIJI_COLORS={'議題':'#2563EB','決定':'#DC2626','作成':'#059669','修正':'#D97706','停止':'#7C3AED','完了':'#0F766E','共有':'#64748B'};
 function parseGiji(md){
   var out=[];
-  String(md||'').split('\n').forEach(function(line){
-    var m=line.trim().match(/^-\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*\[([^\]]+)\]\s*(.*)$/);
-    if(!m)return;
-    var rest=m[5],who=null,mm=rest.match(/^([^｜|]{1,8})[｜|]\s*(.*)$/);
-    if(mm&&whoKey(mm[1])){who=whoKey(mm[1]);rest=mm[2];}
-    out.push({y:+m[1],mo:+m[2],d:+m[3],key:m[1]*10000+m[2]*100+(+m[3]),date:m[1]+'/'+(+m[2])+'/'+(+m[3]),type:m[4].trim(),who:who,text:rest.trim()});
+  String(md||'').split(/\r?\n/).forEach(function(line){
+    var s=line.trim();
+    if(s.indexOf('- ')!==0)return;
+    var m=s.match(/^-\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*\[([^\]]+)\]\s*(.*)$/);
+    if(m){
+      var rest=m[5],who=null,mm=rest.match(/^([^｜|]{1,8})[｜|]\s*(.*)$/);
+      if(mm&&whoKey(mm[1])){who=whoKey(mm[1]);rest=mm[2];}
+      out.push({y:+m[1],mo:+m[2],d:+m[3],key:(+m[1])*10000+(+m[2])*100+(+m[3]),tkey:0,time:'',date:m[1]+'/'+(+m[2])+'/'+(+m[3]),type:m[4].trim(),who:who,text:rest.trim()});
+      return;
+    }
+    var m2=s.match(/^-\s*(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?(?:\s*JST)?(?:\s*[｜|]\s*(.*)|\s+(.*))?$/);
+    if(m2){
+      var y=+m2[1],mo=+m2[2],d=+m2[3];
+      var hh=m2[4]?+m2[4]:-1,mi=m2[5]?+m2[5]:0;
+      var tm=hh>=0?(('0'+hh).slice(-2)+':'+('0'+mi).slice(-2)):'';
+      var tkey=hh>=0?(hh*100+mi):0;
+      var bodyRaw=(m2[6]!=null?m2[6]:m2[7]);
+      if(bodyRaw==null){
+        var tail=s.replace(/^-\s*\d{4}[-\/]\d{1,2}[-\/]\d{1,2}(?:\s+\d{1,2}:\d{2})?(?:\s*JST)?\s*/,'');
+        if(!tail)return;
+        bodyRaw=tail;
+      }
+      var parts=bodyRaw.split(/[｜|]/),w2=null,txt2=bodyRaw.trim();
+      if(parts.length>=2){
+        var rawWho=parts[0].trim(),body=parts.slice(1).join('｜').trim();
+        var wk=whoKey(rawWho);
+        if(wk){w2=wk;txt2=body;}else{txt2=rawWho+'｜'+body;}
+      }
+      out.push({y:y,mo:mo,d:d,key:y*10000+mo*100+d,tkey:tkey,time:tm,date:y+'/'+mo+'/'+d,type:'共有',who:w2,text:txt2});
+    }
   });
   return out;
 }
+
 function sortGiji(list){
   list.forEach(function(e,i){e.seq=i;});
-  return list.slice().sort(function(a,b){return b.key-a.key||b.seq-a.seq;});
+  return list.slice().sort(function(a,b){return b.key-a.key||(b.tkey||0)-(a.tkey||0)||b.seq-a.seq;});
 }
 function gijiLine(ymd,type,who,text){
   return '- '+ymd.slice(0,4)+'/'+(+ymd.slice(5,7))+'/'+(+ymd.slice(8,10))+' ['+type+'] '+(WHO[who]||'？')+'｜'+String(text||'').replace(/\s*\n\s*/g,' ').trim();
@@ -1226,21 +1258,26 @@ if(typeof document!=='undefined'&&document.getElementById){
   function listCardHtml(key,it,isSaved,showActions){
     var title=itemTitle(it),due=itemDue(it),detail=itemDetail(it);
     var owner=it.owner||WHO[it.by]||'';
+    var st=it.status||'';
+    var isPaused=(st==='一時中断');
     var meta=[];
-    if(owner)meta.push('担当：'+owner);
-    if(due)meta.push('期限：'+due);
-    if(it.status)meta.push('状態：'+it.status);
+    if(owner)meta.push({t:'担当：'+owner,muted:false});
+    if(due)meta.push({t:'期限：'+due,muted:false});
+    else if(!isPaused&&(key==='gidai'||key==='horyu'))meta.push({t:'期限：未設定',muted:true});
+    if(st)meta.push({t:'状態：'+st,muted:false});
+    var stOpts=['','進行中','判断待ち','材料待ち','止まっている','一時中断'];
+    if(st&&stOpts.indexOf(st)===-1)stOpts.push(st);
     var h='<div class="lcard"><div class="ltitle">'+(it.by?iconHtml(it.by)+' ':'')+esc(title)+'</div>';
-    if(it.next)h+='<div class="lnext">次：'+esc(it.next)+'</div>';
-    if(meta.length)h+='<div class="lmeta">'+meta.map(function(x){return '<span class="mi">'+esc(x)+'</span>';}).join('')+'</div>';
+    if(it.next)h+='<div class="lnext">'+(isPaused?'再開条件：':'次：')+esc(it.next)+'</div>';
+    if(meta.length)h+='<div class="lmeta">'+meta.map(function(x){return '<span class="mi'+(x.muted?' mi-muted':'')+'">'+esc(x.t)+'</span>';}).join('')+'</div>';
     if(showActions){
       h+='<details class="ledit"'+(isSaved?'':' open')+'><summary>経緯・編集</summary>'
         +'<label>題名</label><input data-lfield="'+key+'|'+esc(it.id)+'|title" value="'+esc(title==='（題名なし）'?'':title)+'">'
         +'<label>担当</label><input data-lfield="'+key+'|'+esc(it.id)+'|owner" value="'+esc(owner)+'">'
-        +'<label>次の一手</label><input data-lfield="'+key+'|'+esc(it.id)+'|next" value="'+esc(it.next||'')+'">'
+        +'<label>次の一手（一時中断時は再開条件）</label><input data-lfield="'+key+'|'+esc(it.id)+'|next" value="'+esc(it.next||'')+'">'
         +'<label>期限（例：2026-12-23 07:35）</label><input data-lfield="'+key+'|'+esc(it.id)+'|due" value="'+esc(due)+'">'
         +'<label>状態</label><select data-lfield="'+key+'|'+esc(it.id)+'|status">'
-        +['','進行中','判断待ち','材料待ち','止まっている'].map(function(v){return '<option value="'+v+'"'+((it.status||'')===v?' selected':'')+'>'+(v||'なし')+'</option>';}).join('')
+        +stOpts.map(function(v){return '<option value="'+esc(v)+'"'+(st===v?' selected':'')+'>'+esc(v||'なし')+'</option>';}).join('')
         +'</select><label>経緯</label><textarea data-lfield="'+key+'|'+esc(it.id)+'|detail">'+esc(detail)+'</textarea></details>';
       h+='<div class="lactions">'
         +(key==='ryosho'&&isSaved?'<button data-reply="'+esc(it.id)+'">返信</button>':'')
@@ -1387,7 +1424,8 @@ if(typeof document!=='undefined'&&document.getElementById){
     var list=gijiEntries.filter(function(e){return !gijiFilter||e.type===gijiFilter;});
     if(!list.length)return h+'<div>まだないよ。</div>';
     return h+list.map(function(e){
-      return '<div class="grow"><span class="gdt">'+esc(e.date)+'</span><div class="gt"><span class="lbl" style="background:'+(GIJI_COLORS[e.type]||'#2563EB')+'">'+esc(e.type)+'</span>'
+      var dtLab=e.date+(e.time?' '+e.time:'');
+      return '<div class="grow"><span class="gdt">'+esc(dtLab)+'</span><div class="gt"><span class="lbl" style="background:'+(GIJI_COLORS[e.type]||'#64748B')+'">'+esc(e.type)+'</span>'
         +(e.who?iconHtml(e.who)+' ':'')+logCodeHtml(renderBody(e.text))+'</div></div>';
     }).join('');
   }
@@ -1461,10 +1499,19 @@ if(typeof document!=='undefined'&&document.getElementById){
     var lab=info.days<0?('期限切れ '+(-info.days)+'日'):(info.days===0?'今日':(info.days===1?'明日':info.due.slice(5)));
     return '<span class="nowdue'+cls+'">'+esc(lab)+'</span>';
   }
-  function nowRow(it,extra,info){
+  function zeroRow(label,extraBtn){
+    return '<div class="sec sec-zero"><span class="sz-lab">'+label+'：なし</span>'+(extraBtn||'')+'</div>';
+  }
+  function nowRow(it,info,showNext){
     var owner=it.owner||'';
     var st=it.status||'';
-    return '<div class="nowrow"><div class="nt">'+esc(itemTitle(it))+(owner?'<span class="nm2">担当：'+esc(owner)+'</span>':'')+(st?'<span class="nm2"><span class="nowstat">状態：'+esc(st)+'</span></span>':'')+'</div>'+dueBadge(info)+'</div>';
+    var urgent=info&&info.days<=1;
+    var nextLab=(st==='一時中断')?'再開条件：':'次：';
+    return '<div class="nowrow'+(urgent?' nowrow-urgent':'')+'"><div class="nt"><span class="nt-main">'+esc(itemTitle(it))+'</span>'
+      +(showNext&&it.next?'<span class="nm2">'+esc(nextLab+it.next)+'</span>':'')
+      +(owner?'<span class="nm2">担当：'+esc(owner)+'</span>':'')
+      +(st?'<span class="nm2"><span class="nowstat">状態：'+esc(st)+'</span></span>':'')
+      +'</div>'+dueBadge(info)+'</div>';
   }
   function unreadCount(){
     if(!firstLoaded)return null;
@@ -1479,39 +1526,68 @@ if(typeof document!=='undefined'&&document.getElementById){
     var view=$('view');
     if(!getTok()){renderShare();return;}
     var h='<div class="nowhead">'+esc(jstNow().ymd.replace(/-/g,'/'))+' '+esc(jstNow().hm)+' 時点</div>';
-    /* 未読 */
+    var shownNext={};
+    function trackNext(it){if(it&&it.id&&it.next)shownNext[it.id]=true;}
     var un=unreadCount();
     var reads=[];
-    [['kosuke','幸輔さん'],['grokbot','梓'],['muse','結']].forEach(function(x){if(readsData[x[0]]){var rv=String(readsData[x[0]]||'').replace(/^\d{4}-(\d{2})-(\d{2})/,'$1/$2');reads.push('<span class="readchip">'+esc(x[1])+' '+esc(rv)+'</span>');}});
-    var ub=un===null?'<div class="lempty">読み込み中…</div>':'<div class="nowrow"><div class="nt">会話の未読（この端末）<span class="nm2">'+(reads.length?'既読の位置：'+reads.join(''):'')+'</span></div></div>';
-    ub+='<button class="nowlink" data-goto="chat">会話を開く ›</button>';
-    h+=secWrap('now:unread','未読'+(un?'<span class="countbadge">'+un+'件</span>':''),ub,true);
-    /* 確認待ち */
+    [['kosuke','幸輔さん'],['grokbot','梓'],['muse','結']].forEach(function(x){
+      if(readsData[x[0]]){
+        var rv=String(readsData[x[0]]||'').replace(/^\d{4}-(\d{2})-(\d{2})/,'$1/$2');
+        reads.push('<span class="readchip">'+esc(x[1])+' '+esc(rv)+'</span>');
+      }
+    });
+    if(un===0){
+      h+=zeroRow('未読','<button class="sz-btn" data-goto="chat">会話を開く ›</button>');
+    }else{
+      var ub=un===null?'<div class="lempty">読み込み中…</div>':'<div class="nowrow"><div class="nt">会話の未読（この端末）<span class="nm2">'+(reads.length?'既読の位置：'+reads.join(''):'')+'</span></div></div>';
+      ub+='<button class="nowlink" data-goto="chat">会話を開く ›</button>';
+      h+=secWrap('now:unread','未読'+(un?'<span class="countbadge">'+un+'件</span>':''),ub,true);
+    }
     if(!lists){h+=secWrap('now:ryosho','<span class="hdot"></span>幸輔さん確認待ち','読み込み中…',true);}
     else{
       var ry=activeItems('ryosho');
-      h+=secWrap('now:ryosho','<span class="hdot"></span>幸輔さん確認待ち'+cnt(ry.length),ry.length?ry.map(function(it){return nowRow(it,it.status?'状態：'+it.status:'',dueInfo(it));}).join(''):'<div class="lempty">なし</div>',true);
+      if(!ry.length){h+=zeroRow('<span class="hdot"></span>幸輔さん確認待ち');}
+      else{
+        ry.forEach(trackNext);
+        h+=secWrap('now:ryosho','<span class="hdot"></span>幸輔さん確認待ち'+cnt(ry.length),ry.map(function(it){return nowRow(it,dueInfo(it),true);}).join(''),true);
+      }
     }
-    /* 期限が近い保留（期限切れ・今日から3日以内） */
     if(!lists){h+=secWrap('now:due','期限が近い保留','読み込み中…',true);}
     else{
       var near=[];
       activeItems('horyu').forEach(function(it){var di=dueInfo(it);if(di&&di.days<=3)near.push({it:it,di:di});});
       near.sort(function(a,b){return a.di.days-b.di.days;});
-      h+=secWrap('now:due','期限が近い保留（3日以内・期限切れ）'+cnt(near.length),near.length?near.map(function(x){return nowRow(x.it,x.it.status?'状態：'+x.it.status:'',x.di);}).join(''):'<div class="lempty">なし</div>',true);
+      if(!near.length){h+=zeroRow('期限が近い保留');}
+      else{
+        near.forEach(function(x){trackNext(x.it);});
+        h+=secWrap('now:due','期限が近い保留（3日以内・期限切れ）'+cnt(near.length),near.map(function(x){return nowRow(x.it,x.di,true);}).join(''),true);
+      }
     }
-    /* 進行中の議題 */
     if(!lists){h+=secWrap('now:gidai','進行中の議題','読み込み中…',true);}
     else{
       var gi=activeItems('gidai');
-      h+=secWrap('now:gidai','進行中の議題'+cnt(gi.length),gi.length?gi.map(function(it){return nowRow(it,it.status?'状態：'+it.status:'',dueInfo(it));}).join(''):'<div class="lempty">なし</div>',true);
+      if(!gi.length){h+=zeroRow('進行中の議題');}
+      else{
+        gi.forEach(trackNext);
+        h+=secWrap('now:gidai','進行中の議題'+cnt(gi.length),gi.map(function(it){return nowRow(it,dueInfo(it),true);}).join(''),true);
+      }
     }
-    /* 次のアクション（lists.json の next がある物だけ） */
     if(!lists){h+=secWrap('now:next','次のアクション','読み込み中…',true);}
     else{
-      var nx=[];
-      ['ryosho','gidai','horyu'].forEach(function(k){activeItems(k).forEach(function(it){if(it.next)nx.push(it);});});
-      h+=secWrap('now:next','次のアクション'+cnt(nx.length),nx.length?nx.map(function(it){return '<div class="nowrow"><div class="nt">'+esc(itemTitle(it))+'<span class="nm2">次：'+esc(it.next)+'</span></div></div>';}).join(''):'<div class="lempty">なし</div>',true);
+      var nx=[],anyNext=0;
+      ['ryosho','gidai','horyu'].forEach(function(k){
+        activeItems(k).forEach(function(it){
+          if(it.next){anyNext++;if(!shownNext[it.id])nx.push(it);}
+        });
+      });
+      if(!nx.length){
+        h+=zeroRow(anyNext?'次のアクション（その他）':'次のアクション',anyNext?'<span class="sz-note">上で表示中</span>':'');
+      }else{
+        h+=secWrap('now:next','次のアクション'+cnt(nx.length),nx.map(function(it){
+          var nl=(it.status==='一時中断')?'再開条件：':'次：';
+          return '<div class="nowrow"><div class="nt">'+esc(itemTitle(it))+'<span class="nm2">'+esc(nl+it.next)+'</span></div></div>';
+        }).join(''),true);
+      }
     }
     /* 止まっている依頼 */
     var op=openReqItems();
