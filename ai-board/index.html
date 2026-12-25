@@ -216,7 +216,8 @@ pre.stxt{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-siz
 .readchip{display:inline-block;white-space:nowrap;margin:0 8px 2px 0}
 .nowstat{display:inline-block;border:1px solid #cfd6de;border-radius:6px;padding:0 6px;margin-top:3px;font-size:12px;color:#444;background:#f7f8fa;white-space:nowrap;max-width:100%}
 .lmeta .mi{display:inline-block;white-space:nowrap;max-width:100%;margin-right:10px}
-code.log-code{background:#f0f1f3;border:1px solid #e1e3e7;border-radius:5px;padding:0 4px;font-size:.92em;font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+code.log-code{background:#f0f1f3;border:1px solid #e1e3e7;border-radius:5px;padding:0 4px;font-size:.92em;font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;word-break:break-word}
+code.log-code.log-code-short{white-space:nowrap;overflow-wrap:normal;word-break:normal}
 .fbar.giji-fbar{gap:4px;flex-wrap:nowrap}
 .fbar.giji-fbar button{flex:1 1 0;min-width:0;padding:6px 2px;font-size:13px;white-space:nowrap}
 @media (max-width:640px){
@@ -1346,7 +1347,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   function logCodeHtml(html){
     return String(html||'').split(/(<[^>]*>)/).map(function(part){
       if(part.charAt(0)==='<')return part;
-      return part.replace(/`([^`\n]+)`/g,'<code class="log-code">$1</code>');
+      return part.replace(/`([^`\n]+)`/g,function(m,c){return '<code class="log-code'+(c.length<=24?' log-code-short':'')+'">'+c+'</code>';});
     }).join('');
   }
   function gijiHtml(){
