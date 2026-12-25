@@ -1016,6 +1016,90 @@ details.fold[open] summary::before { content: "▼ "; }
 .teiki a { color: #175CD3; }
 
 
+/* 添付は入力欄にURLを出さず、チップで見せる */
+.attach-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 0;
+}
+.attach-strip[hidden] { display: none !important; }
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 4px 3px 3px;
+  min-height: 32px;
+}
+.attach-thumb, .attach-file {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: 0 0 auto;
+  background: #eef2ef;
+}
+.attach-file { display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.attach-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ink);
+}
+.attach-x {
+  border: none;
+  background: var(--gray-soft);
+  color: var(--sub);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 22px;
+  padding: 0;
+  cursor: pointer;
+}
+#view-chat .chat-compose .note-soft {
+  margin: 0;
+  line-height: 1.4;
+  overflow: visible;
+}
+
+/* ミニアイコンはキャラ画像 */
+.char-av {
+  padding: 0 !important;
+  overflow: hidden;
+  background: #fff !important;
+  border: 1.5px solid #ccc;
+  box-sizing: border-box;
+}
+.char-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+.ric.char-av {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  line-height: 0;
+}
+.dot.char-av {
+  background: #fff;
+}
+
+/* 幸輔の投稿も全員と同じ左揃え */
+.msg.mine { flex-direction: row; }
+.msg.mine .msg-meta { justify-content: flex-start; }
+
 </style>
 </head>
 <body>
@@ -1075,6 +1159,7 @@ details.fold[open] summary::before { content: "▼ "; }
           <button type="button" class="mini-btn" id="quoteBtn">引用</button>
           <button type="button" class="mini-btn" id="markReadBtn">ここまで既読</button>
         </div>
+        <div class="attach-strip" id="attachStrip" hidden></div>
         <div class="compose-row">
           <textarea id="chatInput" placeholder="ひとこと書く"></textarea>
           <button id="chatSend" type="button">送信</button>
@@ -1635,7 +1720,12 @@ function isAlertReq(r) {
 }
 function peopleHtml(raw) {
   var o = parseOwnerSummary(raw);
-  return '<span class="people"><span class="dot ' + o.dot.cls + '">' + esc(o.dot.label) + '</span>' + esc(o.label) + '</span>';
+  var iconKey = { '梓': 'grokbot', '結': 'muse', '翠': 'chatgpt', '栞': 'gemini' }[o.dot.label];
+  var s = iconKey ? SENDERS[iconKey] : null;
+  var dot = (s && s.icon)
+    ? '<span class="dot char-av" style="border-color:' + s.color + '"><img src="' + s.icon + '" alt="' + esc(o.dot.label) + '"></span>'
+    : '<span class="dot ' + o.dot.cls + '">' + esc(o.dot.label) + '</span>';
+  return '<span class="people">' + dot + esc(o.label) + '</span>';
 }
 function listCard(kind, it) {
   var paused = (it.status === '一時中断');
@@ -1965,7 +2055,8 @@ function readIconsHtml(m) {
     var key = pair[0];
     if (m.sender !== key && state.reads[key] && state.reads[key] >= m.dt) {
       var s = SENDERS[key];
-      h += '<span class="ric" style="background:' + s.color + '">' + esc(s.short) + '</span>';
+      if (s.icon) h += '<span class="ric char-av" style="border-color:' + s.color + '" title="' + esc(s.short) + '"><img src="' + s.icon + '" alt="' + esc(s.short) + '"></span>';
+      else h += '<span class="ric" style="background:' + s.color + '">' + esc(s.short) + '</span>';
     }
   });
   return h ? '<div class="reads">' + h + '</div>' : '';
@@ -2050,11 +2141,46 @@ function postHeading(title) {
   var name = (SENDERS[key] || SENDERS.kosuke).name;
   return '## ' + now.ymd + ' ' + now.hm + ' JST ' + name + 'より：' + title + ' <!-- ai-board-sender:' + key + ' -->';
 }
+var pendingChatAttachments = [];
+function renderAttachStrip() {
+  var box = $('attachStrip');
+  if (!box) return;
+  if (!pendingChatAttachments.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = pendingChatAttachments.map(function (a, i) {
+    var thumb = a.isImage && a.previewUrl
+      ? '<img class="attach-thumb" src="' + a.previewUrl + '" alt="">'
+      : '<span class="attach-file" aria-hidden="true">📄</span>';
+    return '<span class="attach-chip">' + thumb + '<span class="attach-name">' + esc(a.name) + '</span>'
+      + '<button type="button" class="attach-x" data-attach-rm="' + i + '" aria-label="添付を外す">×</button></span>';
+  }).join('');
+}
+function removePendingAttachment(i) {
+  var a = pendingChatAttachments[i];
+  if (!a) return;
+  if (a.previewUrl) { try { URL.revokeObjectURL(a.previewUrl); } catch (e) {} }
+  pendingChatAttachments.splice(i, 1);
+  renderAttachStrip();
+  if (!pendingChatAttachments.length && $('upSt')) $('upSt').textContent = '';
+}
+function clearPendingAttachments() {
+  pendingChatAttachments.forEach(function (a) {
+    if (a.previewUrl) { try { URL.revokeObjectURL(a.previewUrl); } catch (e) {} }
+  });
+  pendingChatAttachments = [];
+  renderAttachStrip();
+}
 function sendChat(text, retryMsg) {
-  var body = String(text || '').trim();
+  var typed = String(text || '').trim();
+  var atts = retryMsg ? [] : pendingChatAttachments.slice();
+  var body = typed;
+  if (atts.length) {
+    var md = atts.map(function (a) { return a.markdown; }).join('\n');
+    body = typed ? (typed + '\n' + md) : md;
+  }
   if (!body && !retryMsg) { showToast('本文を書いてください'); return; }
   var file = retryMsg ? retryMsg.file : state.room;
-  var title = retryMsg ? retryMsg.title : (body.split('\n')[0].slice(0, 24) || '投稿');
+  var title = retryMsg ? retryMsg.title : ((atts.length && !typed) ? '添付' : ((typed || body).split('\n')[0].slice(0, 24) || '投稿'));
   var heading = retryMsg ? retryMsg.heading : postHeading(title);
   var pending = retryMsg || { id: 'tmp' + Date.now(), sender: getSenderKey(), name: (SENDERS[getSenderKey()] || {}).name, title: title, body: body, pending: true, failed: false, file: file, heading: heading, dt: jstNow().ymd + ' ' + jstNow().hm, time: jstNow().hm, dateKey: jstNow().ymd };
   pending.pending = true; pending.failed = false;
@@ -2068,6 +2194,10 @@ function sendChat(text, retryMsg) {
     return apiPut(file, next, x.sha, '掲示板に投稿');
   }).then(function () {
     state.pendingPosts = state.pendingPosts.filter(function (m) { return m.id !== pending.id; });
+    if (!retryMsg) {
+      clearPendingAttachments();
+      if ($('upSt')) $('upSt').textContent = '';
+    }
     return loadChat();
   }).catch(function () {
     pending.pending = false; pending.failed = true;
@@ -2108,8 +2238,15 @@ function uploadFiles(files) {
     if (i >= arr.length) { $('upSt').textContent = '添付しました。送信で投稿に付きます'; return; }
     $('upSt').textContent = 'アップロード中 ' + (i + 1) + '/' + arr.length;
     uploadFile(arr[i]).then(function (md) {
-      var ta = $('chatInput');
-      ta.value = (ta.value && !/\n$/.test(ta.value) ? ta.value + '\n' : ta.value) + md + '\n';
+      var file = arr[i];
+      var em = String(file.name || '').match(/\.([A-Za-z0-9]{1,5})$/);
+      var ext = em ? em[1].toLowerCase() : 'bin';
+      var isImg = /^(jpg|jpeg|png|gif|webp|heic)$/.test(ext) || String(file.type || '').indexOf('image/') === 0;
+      var previewUrl = '';
+      if (isImg) { try { previewUrl = URL.createObjectURL(file); } catch (e) { previewUrl = ''; } }
+      var label = String(file.name || '添付').replace(/[\[\]()\n]/g, '') || '添付';
+      pendingChatAttachments.push({ name: label, markdown: md, isImage: isImg, previewUrl: previewUrl });
+      renderAttachStrip();
       i++; next();
     }).catch(function () { $('upSt').textContent = '添付できませんでした'; });
   }
@@ -2838,6 +2975,11 @@ function bindUi() {
     renderChat();
   });
   $('chatSend').addEventListener('click', function () { sendChat($('chatInput').value); });
+  document.addEventListener('click', function (e) {
+    var rm = e.target.closest('[data-attach-rm]');
+    if (!rm) return;
+    removePendingAttachment(Number(rm.getAttribute('data-attach-rm')));
+  });
   $('attachBtn').addEventListener('click', function () { $('chatFiles').click(); });
   $('chatFiles').addEventListener('change', function () { uploadFiles($('chatFiles').files); });
   $('quoteBtn').addEventListener('click', function () {
