@@ -938,6 +938,84 @@ details.fold[open] summary::before { content: "▼ "; }
   background: var(--paper);
 }
 
+/* シート：上のつまみと×を固定し、中身だけスクロール */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 88dvh;
+  overflow: hidden;
+  padding: 0;
+  background: var(--card);
+}
+.sheet-top {
+  flex: 0 0 auto;
+  background: var(--paper);
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 2;
+}
+.sheet-grab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  margin: 0 -16px;
+  touch-action: none;
+  cursor: grab;
+}
+.sheet-grab .sheet-handle {
+  margin: 0;
+}
+.sheet-head { margin-bottom: 0; touch-action: none; }
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 16px calc(20px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+.sheet.dragging { transition: none; }
+.sheet.spring { transition: transform 0.22s ease; }
+
+/* 定期報告（前の板の整形） */
+.teiki { font-size: 14px; line-height: 1.45; }
+.teiki h4 { margin: 8px 0 4px; font-size: 15px; }
+.table-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.wtable { width: 100%; border-collapse: collapse; font-size: 13px; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+.wtable.jt { font-size: 12px; }
+.wtable.jt th { font-size: 11px; }
+.wtable th, .wtable td { padding: 4px 3px; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+.wtable th { font-size: 12px; color: #555; white-space: nowrap; }
+.wtable td:first-child { white-space: nowrap; }
+.wtable td.wnowrap, .wtable th:last-child { white-space: nowrap; }
+.wtable.weather td:nth-child(2) { white-space: nowrap; }
+.wtable.weather td:nth-child(3), .wtable.weather td:nth-child(4) { white-space: nowrap; }
+.wtable tr.wsum td { font-weight: 700; font-size: 15px; border-bottom: 2px solid #999; }
+.wtable td.pos { color: #175CD3; font-weight: 700; }
+.wtable td.neg { color: #C81E1E; font-weight: 700; }
+.wtable.money td:not(:first-child) { text-align: right; white-space: nowrap; }
+.wtable.money th:not(:first-child) { text-align: right; }
+.wtable tr.wday { cursor: pointer; }
+.wtable tr.whr td { color: #444; font-size: 12px; background: #f4f6f4; }
+.wreg {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: #0891B2;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.wmark { color: #0891B2; }
+.wsp { height: 8px; }
+.teiki a { color: #175CD3; }
+
+
 </style>
 </head>
 <body>
@@ -1803,8 +1881,6 @@ function renderNews() {
       splitSections(sec.body, 3).forEach(function (sub, i) {
         cards.push({ id: 't' + i, tag: '定期報告', title: sub.title, body: sub.body });
       });
-    } else if (sec.title.indexOf('受け渡し') === 0) {
-      cards.push({ id: 'handoff', tag: '受け渡し', title: '受け渡し', body: sec.body });
     }
   });
   if (!cards.length) { box.innerHTML = '<div class="empty">定期報告はまだありません</div>'; return; }
@@ -2426,6 +2502,206 @@ function syncSenderButtons() {
   document.querySelectorAll('#senderRow [data-sender]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-sender') === cur); });
 }
 
+/* 08-teiki.js 前の板の定期報告の整形（読むだけ） */
+var wdOpen = {};
+function renderShareMd(text, regCtx, secName) {
+  var lines = String(text || '').split('\n'), html = '';
+  var isDay = function (t) { return /^\d{1,2}\/\d{1,2}\([日月火水木金土]\)/.test(t); };
+  var isSched = function (t) { return /^\d{1,2}\/\d{1,2}\([日月火水木金土]\)\u3000/.test(t); };
+  var wCells = function (t) {
+    var parts = t.trim().split(/\s+/), c1 = parts[0] || '', c2 = parts[1] || '', c3 = '—', pp = '', ss = '', ww = '—';
+    for (var k = 2; k < parts.length; k++) {
+      var p = parts[k];
+      if ((/°|℃/.test(p)) && c3 === '—') c3 = p;
+      else if (/^降水/.test(p)) pp = p.replace(/^降水/, '');
+      else if (/^積雪/.test(p)) ss = p.replace(/^積雪/, '');
+      else if (/^風速/.test(p)) ww = p.replace(/^風速/, '').replace(/\/s$/, '');
+    }
+    var c4 = pp ? (ss ? pp + '/' + ss : pp) : (ss || '—');
+    return [c1, c2, c3, c4, ww];
+  };
+  var wRowHtml = function (c) {
+    return '<td>' + renderMd(c[0]) + '</td><td>' + renderMd(c[1]) + '</td><td>' + renderMd(c[2]) + '</td><td>' + renderMd(c[3]) + '</td><td class="wnowrap">' + renderMd(c[4]) + '</td>';
+  };
+  var curReg = regCtx || '', lastBlank = false, lastHead = '';
+  var zMoney = function (t) {
+    var f = t.split('　');
+    if (f.length < 2) return null;
+    if (!/^(?:[+-]?|約)[\d,]+(?:円(?:\/月)?|歳)$/.test(f[f.length - 1])) return null;
+    return f;
+  };
+  var zHeads = function () {
+    if (regCtx === '年間収支') return ['年', '金額'];
+    if (regCtx === '生涯目安') return ['項目', '金額'];
+    if (lastHead === '■今月の計算') return ['項目', '回数', '金額'];
+    if (lastHead === '■返済関連') return ['項目', '合計', '残金'];
+    return null;
+  };
+  var lastBig = '';
+  var zJit = function (t) {
+    var f = t.split('　');
+    if (f.length !== 5) return null;
+    if (!/^[+-][\d,]+円$/.test(f[1])) return null;
+    if (!/^(?:\d+\.\d+%|[+-]\d+\.\d+)$/.test(f[2])) return null;
+    if (!/^[\d,]+回転$/.test(f[3])) return null;
+    if (['🟦', '🟨', '🟥', '⬛'].indexOf(f[4]) < 0) return null;
+    return f;
+  };
+  var jHeads = function () {
+    var c1 = (lastHead === '■機種のみの成績') ? '機種' : '店舗機種';
+    var c3 = (lastBig === 'パチンコ') ? 'ボーダー+-' : '機械割';
+    return [c1, '合計収支', c3, '回転数', '判定'];
+  };
+  var zAmtCls = function (a) { return a.charAt(0) === '+' ? 'pos' : (a.charAt(0) === '-' ? 'neg' : ''); };
+  for (var i = 0; i < lines.length; i++) {
+    var raw = lines[i];
+    var t = raw.trim();
+    if (!t) {
+      if (html && !lastBlank) { html += '<div class="wsp"></div>'; lastBlank = true; }
+      continue;
+    }
+    if (t.indexOf('<!--') === 0) continue;
+    lastBlank = false;
+    if (/^####\s/.test(t)) { html += '<h4>' + esc(t.replace(/^####\s+/, '')) + '</h4>'; continue; }
+    if (/^# /.test(t)) { html += '<h2>' + esc(t.slice(2)) + '</h2>'; continue; }
+    if (/^## /.test(t)) { html += '<h3>' + esc(t.slice(3)) + '</h3>'; continue; }
+    if (/^- /.test(t)) { html += '<div>・' + renderMd(t.slice(2)) + '</div>'; continue; }
+    if (t.charAt(0) === '▼' || t.charAt(0) === '▶') {
+      var regName = t.replace(/^[▼▶]/, '').replace(/\*\*/g, '').trim();
+      curReg = regName;
+      var rkey = 'reg:' + regName, inner = [], j = i + 1;
+      while (j < lines.length) {
+        var u = lines[j].trim();
+        if (!u || u.charAt(0) === '▼' || u.charAt(0) === '▶' || /^\**今日の詳しく/.test(u)) break;
+        inner.push(lines[j]); j++;
+      }
+      var defaultOpen = t.charAt(0) === '▼';
+      var openR = (rkey in wdOpen) ? wdOpen[rkey] : defaultOpen;
+      html += '<button type="button" class="wreg" data-wreg="' + esc(rkey) + '"><span class="wmark">' + (openR ? '\u25BE' : '\u25B8') + '</span> ' + renderMd(t.slice(1).trim()) + '</button>'
+        + '<div class="wregdet" style="display:' + (openR ? 'block' : 'none') + '">' + renderShareMd(inner.join('\n'), regName, secName) + '</div>';
+      i = j - 1;
+      continue;
+    }
+    if (isSched(t)) {
+      var srows = [], j2 = i;
+      while (j2 < lines.length) {
+        var st = lines[j2].trim();
+        if (!isSched(st)) break;
+        var si = st.indexOf('　');
+        srows.push([st.slice(0, si), st.slice(si + 1)]);
+        j2++;
+      }
+      html += '<div class="table-scroll"><table class="wtable"><thead><tr><th>日付</th><th>予定</th></tr></thead><tbody>'
+        + srows.map(function (r) { return '<tr><td>' + renderMd(r[0]) + '</td><td>' + renderMd(r[1]) + '</td></tr>'; }).join('')
+        + '</tbody></table></div>';
+      i = j2 - 1;
+      continue;
+    }
+    if (isDay(t)) {
+      var days = [], j3 = i;
+      while (j3 < lines.length) {
+        var dt2 = lines[j3].trim();
+        if (!isDay(dt2)) break;
+        var det = [], k = j3 + 1;
+        while (k < lines.length && /^\u3000/.test(lines[k]) && lines[k].trim()) { det.push(lines[k].trim()); k++; }
+        days.push({ t: dt2, det: det });
+        j3 = k;
+      }
+      if (days.length && days[0].det.length) {
+        var rows = '';
+        for (var di = 0; di < days.length; di++) {
+          var d = days[di], c = wCells(d.t);
+          var dkey = curReg + '|' + d.t, openD = wdOpen[dkey] === true;
+          rows += '<tr class="wday" data-wday="1" data-wkey="' + esc(dkey) + '"><td>' + renderMd(c[0]) + ' <span class="wmark">' + (openD ? '\u25BE' : '\u25B8') + '</span></td><td>' + renderMd(c[1]) + '</td><td>' + renderMd(c[2]) + '</td><td>' + renderMd(c[3]) + '</td><td class="wnowrap">' + renderMd(c[4]) + '</td></tr>';
+          rows += d.det.map(function (dd) {
+            var hc = wCells(dd);
+            return '<tr class="whr" data-wkey="' + esc(dkey) + '" style="display:' + (openD ? 'table-row' : 'none') + '">' + wRowHtml(hc) + '</tr>';
+          }).join('');
+        }
+        html += '<div class="table-scroll"><table class="wtable weather"><thead><tr><th>日付</th><th>天気</th><th>気温</th><th>降水雪</th><th>風速</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+        i = j3 - 1;
+        continue;
+      }
+    }
+    if (secName === '財産報告' && t.charAt(0) === '■') { lastHead = t; html += '<div>' + renderMd(t) + '</div>'; continue; }
+    if (secName === '実績報告' && t.charAt(0) === '■') { lastHead = t; html += '<div style="font-size:16px;font-weight:700">' + renderMd(t) + '</div>'; continue; }
+    if (secName === '実績報告' && (t.indexOf('🎰') === 0 || t.indexOf('🔘') === 0)) { lastBig = (t.indexOf('🎰') === 0) ? 'スロット' : 'パチンコ'; html += '<div style="font-size:20px;font-weight:700">' + renderMd(t) + '</div>'; continue; }
+    if (secName === '実績報告' && (t.indexOf('評価対象') === 0 || t.indexOf('評価外') === 0)) { html += '<div style="font-size:13px;font-weight:700">' + renderMd(t) + '</div>'; continue; }
+    if (secName === '財産報告' && zMoney(t)) {
+      var zrows = [], jz = i;
+      while (jz < lines.length) { var zt = lines[jz].trim(); var zf = zMoney(zt); if (!zf) break; zrows.push(zf); jz++; }
+      var zh = zHeads();
+      if (zh && zrows.length) {
+        var zhtml = '<div class="table-scroll"><table class="wtable money"><thead><tr>' + zh.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        for (var zi = 0; zi < zrows.length; zi++) {
+          var zr = zrows[zi], zcls = (zr[0] === '合計' || zr[0] === '累計') ? ' class="wsum"' : '';
+          zhtml += '<tr' + zcls + '>';
+          for (var zc = 0; zc < zh.length; zc++) {
+            var zv = zr[zc] || '';
+            var ac = /^[+-][\d,]+円$/.test(zv) ? zAmtCls(zv) : '';
+            zhtml += '<td' + (ac ? ' class="' + ac + '"' : '') + '>' + renderMd(zv) + '</td>';
+          }
+          zhtml += '</tr>';
+        }
+        html += zhtml + '</tbody></table></div>';
+        i = jz - 1;
+        continue;
+      }
+    }
+    if (secName === '実績報告' && zJit(t)) {
+      var jrows = [], jj = i;
+      while (jj < lines.length) { var jt = lines[jj].trim(); var jf = zJit(jt); if (!jf) break; jrows.push(jf); jj++; }
+      var jh = jHeads();
+      if (jh && jrows.length) {
+        var jhtml = '<div class="table-scroll"><table class="wtable jt"><thead><tr>' + jh.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        for (var ji = 0; ji < jrows.length; ji++) {
+          var jr = jrows[ji];
+          jhtml += '<tr>';
+          for (var jc = 0; jc < jh.length; jc++) {
+            var jv = jr[jc] || '';
+            var jac = (jc === 1 && /^[+-][\d,]+円$/.test(jv)) ? zAmtCls(jv) : '';
+            jhtml += '<td' + (jac ? ' class="' + jac + '"' : '') + '>' + renderMd(jv) + '</td>';
+          }
+          jhtml += '</tr>';
+        }
+        html += jhtml + '</tbody></table></div>';
+        i = jj - 1;
+        continue;
+      }
+    }
+    html += '<div>' + renderMd(t) + '</div>';
+  }
+  return html;
+}
+function bindTeikiToggles(root) {
+  if (!root || root._teikiBound) return;
+  root._teikiBound = true;
+  root.addEventListener('click', function (e) {
+    var day = e.target.closest('[data-wday]');
+    if (day) {
+      var key = day.getAttribute('data-wkey');
+      var open = wdOpen[key] === true;
+      wdOpen[key] = !open;
+      root.querySelectorAll('tr.whr').forEach(function (tr) {
+        if (tr.getAttribute('data-wkey') === key) tr.style.display = open ? 'none' : 'table-row';
+      });
+      var mk = day.querySelector('.wmark');
+      if (mk) mk.textContent = open ? '\u25B8' : '\u25BE';
+      return;
+    }
+    var reg = e.target.closest('[data-wreg]');
+    if (reg) {
+      var det = reg.nextElementSibling;
+      if (!det) return;
+      var ropen = det.style.display !== 'none';
+      det.style.display = ropen ? 'none' : 'block';
+      var rmk = reg.querySelector('.wmark');
+      if (rmk) rmk.textContent = ropen ? '\u25B8' : '\u25BE';
+      wdOpen[reg.getAttribute('data-wreg')] = !ropen;
+    }
+  });
+}
+
 /* 07-events.js */
 function bindUi() {
   document.querySelectorAll('.nav-btn').forEach(function (b) {
@@ -2450,7 +2726,7 @@ function bindUi() {
     if (news) {
       var cards = $('newsList')._cards || [];
       var item = cards.filter(function (n) { return n.id === news.getAttribute('data-news'); })[0];
-      if (item) openDetail(item.title, '<div class="md">' + renderMd(item.body) + '</div>');
+      if (item) openDetail(item.title, '<div class="teiki">' + renderShareMd(item.body, null, item.title) + '</div>');
       return;
     }
     if (e.target.id === 'authInlineBtn') { openSheet('authOverlay'); return; }
@@ -2760,6 +3036,82 @@ function bootData() {
   if (state.tab === 'chat') loadChat();
   if (state.tab === 'log') loadLog();
 }
+
+function setupSheets() {
+  document.querySelectorAll('.sheet').forEach(function (sheet) {
+    if (sheet.querySelector('.sheet-top')) return;
+    var handle = sheet.querySelector('.sheet-handle');
+    var head = sheet.querySelector('.sheet-head');
+    var top = document.createElement('div');
+    top.className = 'sheet-top';
+    var grab = document.createElement('div');
+    grab.className = 'sheet-grab';
+    if (handle) grab.appendChild(handle);
+    top.appendChild(grab);
+    if (head) top.appendChild(head);
+    var body = document.createElement('div');
+    body.className = 'sheet-body';
+    var kids = Array.prototype.slice.call(sheet.childNodes);
+    kids.forEach(function (n) {
+      if (n === handle || n === head) return;
+      body.appendChild(n);
+    });
+    sheet.appendChild(top);
+    sheet.appendChild(body);
+    bindSheetPull(sheet, top);
+  });
+  bindTeikiToggles(document.getElementById('detailBody'));
+}
+function bindSheetPull(sheet, top) {
+  var startY = 0, startT = 0, dy = 0, active = false, pid = null;
+  function down(e) {
+    if (e.target.closest('.close-btn')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    active = true;
+    pid = e.pointerId;
+    startY = e.clientY;
+    startT = Date.now();
+    dy = 0;
+    sheet.classList.remove('spring');
+    sheet.classList.add('dragging');
+    try { top.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+  function move(e) {
+    if (!active || (pid != null && e.pointerId !== pid)) return;
+    dy = Math.max(0, e.clientY - startY);
+    sheet.style.transform = 'translateY(' + dy + 'px)';
+    if (e.cancelable) e.preventDefault();
+  }
+  function up(e) {
+    if (!active || (pid != null && e.pointerId !== pid)) return;
+    active = false;
+    var dt = Math.max(1, Date.now() - startT);
+    var flick = dy > 24 && (dy / dt) > 0.55;
+    sheet.classList.remove('dragging');
+    sheet.classList.add('spring');
+    if (dy >= 70 || flick) {
+      sheet.style.transform = 'translateY(110%)';
+      var ov = sheet.closest('.overlay');
+      setTimeout(function () {
+        if (ov) ov.classList.remove('open');
+        sheet.style.transform = '';
+        sheet.classList.remove('spring');
+      }, 180);
+    } else {
+      sheet.style.transform = 'translateY(0)';
+      setTimeout(function () {
+        sheet.style.transform = '';
+        sheet.classList.remove('spring');
+      }, 240);
+    }
+  }
+  top.addEventListener('pointerdown', down);
+  top.addEventListener('pointermove', move);
+  top.addEventListener('pointerup', up);
+  top.addEventListener('pointercancel', up);
+}
+
+setupSheets();
 loadDraft();
 updateDraftDot();
 syncReqForm();
