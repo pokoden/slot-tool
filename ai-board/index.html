@@ -42,6 +42,7 @@ nav button .tabn{display:inline-block;min-width:16px;margin-left:2px;padding:0 4
 .reqPill{display:inline-block;font-size:12px;font-weight:bold;border-radius:6px;padding:0 6px;margin-right:4px;color:#fff;background:#6b7280}
 .reqPill.pending{background:#D97706}.reqPill.processing{background:#2563EB}.reqPill.done{background:#0F766E}.reqPill.failed{background:#DC2626}.reqPill.cancelled{background:#9CA3AF}.reqPill.hold{background:#7C3AED}
 .reqNote{font-size:12px;color:#666;margin:4px 0 0}
+.reqNw{white-space:nowrap}
 .reqRouteWrap{display:none}
 .reqRouteWrap.on{display:block}
 .secedit{margin-top:10px;padding-top:8px;border-top:1px dashed #ddd;clear:both}
@@ -225,6 +226,33 @@ code.log-code.log-code-short{white-space:nowrap;overflow-wrap:normal;word-break:
   .grow .gdt{font-size:12px;color:#555}
   .grow .gt{width:100%}
 }
+/* 2026-12-25 依頼タブ整形（栞案） */
+.reqBtnRow{display:flex;gap:6px;margin-top:4px}
+.reqBtnRow button{flex:1 1 0;min-width:0;padding:8px 2px;font-size:13px;border:1px solid #cfd6de;border-radius:8px;background:#fff;color:#333;white-space:nowrap;cursor:pointer}
+.reqBtnRow button.on{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700}
+.reqRouteWrap{margin-top:6px}
+.reqUrgentRow{display:flex;align-items:center;gap:6px;margin:10px 0 8px}
+.reqchips.reqchips-4{display:flex;gap:5px;flex-wrap:nowrap}
+.reqchips.reqchips-4 button{flex:1 1 0;min-width:0;padding:6px 2px;font-size:12px;white-space:nowrap}
+.reqWhoBar{display:flex;gap:6px;margin:8px 0 4px}
+.reqWhoBar button{flex:1 1 0;min-width:0;padding:6px 2px;font-size:12px;border:1px solid #d5dbe3;border-radius:999px;background:#f7f8fa;color:#444;white-space:nowrap;cursor:pointer}
+.reqWhoBar button.on{background:#334155;border-color:#334155;color:#fff;font-weight:700}
+.reqGroupZero{font-size:12px;color:#6c7583;padding:6px 0;border-top:1px solid #f0f2f5}
+.reqTitleRow{display:flex;align-items:flex-start;gap:5px;line-height:1.35}
+.reqTitleRow .reqPill{flex-shrink:0;white-space:nowrap;margin-right:0;margin-top:1px}
+.reqTitleText{min-width:0;overflow-wrap:anywhere;font-weight:700;font-size:14px}
+.reqTypeTag{display:inline-block;padding:0 5px;margin-right:5px;border-radius:4px;background:#eef2f7;color:#334155;font-size:11px}
+.reqDt{white-space:nowrap}
+.reqDet{margin-top:5px}
+.reqDet summary{font-size:12px;color:#2563EB;cursor:pointer}
+.reqDetBody{margin-top:6px;padding:8px;background:#f8f9fb;border:1px solid #e5e9ef;border-radius:8px}
+.reqSecLab{font-size:11px;font-weight:700;color:#5a6270;margin:6px 0 2px}
+.reqSecLab:first-child{margin-top:0}
+.reqBodyTxt{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.reqEditBtns{margin-top:8px}
+.reqDetBody label{display:block;font-size:13px;color:#555;margin:8px 0 3px}
+.reqDetBody input,.reqDetBody textarea{display:block;width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:8px;font-family:inherit;background:#fff;color:#222}
+.reqDetBody textarea{min-height:70px;resize:vertical}
 </style>
 </head>
 <body>
@@ -1445,7 +1473,7 @@ if(typeof document!=='undefined'&&document.getElementById){
     return n;
   }
   function openReqItems(){
-    return reqItems.filter(function(r){return r.status!=='done'&&r.status!=='cancelled';});
+    return reqItems.filter(function(r){return reqStatusGroup(r.status)==='open';});
   }
   function renderNow(){
     var view=$('view');
@@ -1490,6 +1518,8 @@ if(typeof document!=='undefined'&&document.getElementById){
     var rb=!reqLoaded?'<div class="lempty">読み込み中…</div>':(op.length?op.map(function(r){
       return '<div class="nowrow"><div class="nt"><span class="reqPill '+esc(r.status||'')+'">'+esc(reqStatusName(r.status))+'</span>'+esc(r.title||'（タイトルなし）')+'<span class="nm2">'+esc(reqFromName(r.requester))+' → '+esc(reqToName(r))+'・'+esc(reqDateJst(r.created_at))+'</span></div></div>';
     }).join(''):'<div class="lempty">なし</div>');
+    var stopN=reqItems.filter(function(r){return r.status==='failed'||r.status==='hold';}).length;
+    if(reqLoaded&&stopN)rb+='<div class="lempty" style="margin-top:4px">※保留・失敗停止が他に '+stopN+'件あります（「依頼」の「保留・停止」で確認）</div>';
     rb+='<button class="nowlink" data-goto="req">依頼を開く ›</button>';
     h+=secWrap('now:req','終わっていない依頼'+(reqLoaded?cnt(op.length):''),rb,true);
     h+='<button class="nowlink" data-goto="sum" style="color:#fff">保留・議題の編集は「まとめ」へ ›</button>';
@@ -1797,15 +1827,44 @@ if(typeof document!=='undefined'&&document.getElementById){
     return reqAssigneeName(r?r.assignee:'');
   }
   function reqDateJst(v){var d=new Date(v);if(isNaN(d))return String(v||'').slice(0,16).replace('T',' ');var p={};new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).forEach(function(x){p[x.type]=x.value;});return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute;}
+  var reqGroupTab='both'; /* 'both' | 'kosuke' | 'ai' */
+  function reqStatusGroup(st){
+    if(st==='done')return 'done';
+    if(st==='failed'||st==='cancelled'||st==='hold')return 'stopped';
+    return 'open';
+  }
+  function reqTypeLabel(t){
+    return ({'important':'重要'})[t]||String(t||'');
+  }
+  function reqShortDate(v){
+    var s=reqDateJst(v);
+    var m=s.match(/^\d{4}-(\d{2})-(\d{2})\s+(\d{2}:\d{2})$/);
+    return m?(m[1]+'/'+m[2]+' '+m[3]):s;
+  }
   function reqItemHtml(r){
-      var canEdit=r.status==='pending';
-      return '<div class="reqItem"><div><span class="reqPill '+esc(r.status||'')+'">'+esc(reqStatusName(r.status))+'</span>'+(r.urgent?'<span class="reqPill failed">急ぎ</span>':'')+esc(r.title||'（タイトルなし）')+'</div>'
-        +'<div class="reqMeta">'+(r.type?esc(r.type)+'・':'')+esc(reqFromName(r.requester))+' → 宛先 '+esc(reqToName(r))+'・'+esc(reqDateJst(r.created_at))+'</div>'
-        +(r.body?'<div>'+esc(r.body)+'</div>':'')
-        +(r.result_commit?'<div class="reqMeta">結果 commit '+esc(r.result_commit)+'</div>':'')
-        +(r.error?'<div class="err">'+esc(r.error)+'</div>':'')
-        +(canEdit?'<details><summary>直す・取り消す</summary><label>タイトル</label><input id="reqTitle_'+esc(r.id)+'" value="'+esc(r.title||'')+'"><label>本文</label><textarea id="reqBody_'+esc(r.id)+'">'+esc(r.body||'')+'</textarea><button class="small" data-reqsave="'+esc(r.id)+'">保存</button> <button class="small" data-reqcancel="'+esc(r.id)+'">取り消す</button></details>':'')
-        +'</div>';
+    var canEdit=r.status==='pending';
+    var tl=reqTypeLabel(r.type);
+    var hasMore=!!(r.body||r.result_commit||r.error||canEdit);
+    var head='<div class="reqTitleRow"><span class="reqPill '+esc(r.status||'')+'">'+esc(reqStatusName(r.status))+'</span>'
+      +(r.urgent?'<span class="reqPill failed">急ぎ</span>':'')
+      +'<span class="reqTitleText">'+esc(r.title||'（タイトルなし）')+'</span></div>';
+    var meta='<div class="reqMeta">'+(tl?'<span class="reqTypeTag">'+esc(tl)+'</span>':'')
+      +esc(reqFromName(r.requester))+' → '+esc(reqToName(r))+'・<span class="reqDt">'+esc(reqShortDate(r.created_at))+'</span></div>';
+    var det='';
+    if(hasMore){
+      det='<details class="reqDet"><summary>'+(canEdit?'詳細・編集する':'詳細を見る')+'</summary><div class="reqDetBody">';
+      if(r.body)det+='<div class="reqSecLab">依頼内容</div><div class="reqBodyTxt">'+esc(r.body)+'</div>';
+      if(r.result_commit)det+='<div class="reqSecLab">結果</div><div class="reqMeta">反映 commit '+esc(r.result_commit)+'</div>';
+      if(r.error)det+='<div class="reqSecLab">エラー</div><div class="err">'+esc(r.error)+'</div>';
+      if(canEdit){
+        det+='<div class="reqSecLab">直す・取り消す</div>'
+          +'<label>タイトル</label><input id="reqTitle_'+esc(r.id)+'" value="'+esc(r.title||'')+'">'
+          +'<label>本文</label><textarea id="reqBody_'+esc(r.id)+'">'+esc(r.body||'')+'</textarea>'
+          +'<div class="reqEditBtns"><button class="small" data-reqsave="'+esc(r.id)+'">保存</button> <button class="small" data-reqcancel="'+esc(r.id)+'">取り消す</button></div>';
+      }
+      det+='</div></details>';
+    }
+    return '<div class="reqItem">'+head+meta+det+'</div>';
   }
   function saveReqDraft(){
     var t=$('reqTitle');if(!t)return;
@@ -1814,33 +1873,59 @@ if(typeof document!=='undefined'&&document.getElementById){
   function renderRequests(){
     var view=$('view');
     var d=reqDraft||{to:'all',route:'auto',type:'',urgent:false,title:'',body:''};
+    var toVal=d.to||'all';
+    var routeVal=d.route||'auto';
     function sel(v,x){return v===x?' selected':'';}
+    var toBtns=[['all','全員'],['azusa','梓'],['yui','結'],['sui','翠'],['shiori','栞']].map(function(x){
+      return '<button type="button" class="reqToBtn'+(toVal===x[0]?' on':'')+'" data-reqto="'+x[0]+'">'+x[1]+'</button>';
+    }).join('');
+    var routeBtns=[['auto','自動'],['app','アプリ版'],['api','API版']].map(function(x){
+      return '<button type="button" class="reqRouteBtn'+(routeVal===x[0]?' on':'')+'" data-reqroute="'+x[0]+'">'+x[1]+'</button>';
+    }).join('');
     var form='<div class="vcard reqForm"><h3>依頼を出す</h3>'
-      + '<label>だれに頼む？</label><select id="reqTo">'
-      + '<option value="all"'+sel(d.to,'all')+'>全員</option><option value="azusa"'+sel(d.to,'azusa')+'>梓</option><option value="yui"'+sel(d.to,'yui')+'>結</option><option value="sui"'+sel(d.to,'sui')+'>翠</option><option value="shiori"'+sel(d.to,'shiori')+'>栞</option></select>'
-      + '<div class="reqRouteWrap'+(d.to==='shiori'?' on':'')+'" id="reqRouteWrap"><label>栞のどちらに頼む？（ふだんは自動のまま）</label><select id="reqRoute">'
-      + '<option value="auto"'+sel(d.route||'auto','auto')+'>自動（おまかせ）</option><option value="app"'+sel(d.route,'app')+'>アプリ版栞</option><option value="api"'+sel(d.route,'api')+'>API版栞</option></select></div>'
-      + '<p class="reqNote" id="reqToNote"></p>'
-      + '<label>種類</label><select id="reqType"><option value=""'+sel(d.type||'','')+'>選ばない</option>'+REQ_TYPES.map(function(t){return '<option value="'+esc(t)+'"'+sel(d.type,t)+'>'+esc(t)+'</option>';}).join('')+'</select>'
+      +'<label>だれに頼む？</label>'
+      +'<input type="hidden" id="reqTo" value="'+esc(toVal)+'">'
+      +'<div class="reqBtnRow reqToRow" id="reqToRow">'+toBtns+'</div>'
+      +'<div class="reqRouteWrap'+(toVal==='shiori'?' on':'')+'" id="reqRouteWrap">'
+      +'<label>栞のどちらに頼む？（ふだんは自動のまま）</label>'
+      +'<input type="hidden" id="reqRoute" value="'+esc(routeVal)+'">'
+      +'<div class="reqBtnRow reqRouteRow" id="reqRouteRow">'+routeBtns+'</div></div>'
+      +'<p class="reqNote" id="reqToNote"></p>'
+      +'<label>種類</label><select id="reqType"><option value=""'+sel(d.type||'','')+'>選ばない</option>'+REQ_TYPES.map(function(t){return '<option value="'+esc(t)+'"'+sel(d.type,t)+'>'+esc(t)+'</option>';}).join('')+'</select>'
       +'<label>タイトル</label><input id="reqTitle" placeholder="短く書く" value="'+esc(d.title||'')+'">'
       +'<label>本文</label><textarea id="reqBody" placeholder="やってほしい事を書く">'+esc(d.body||'')+'</textarea>'
       +'<label>画像</label><input id="reqFiles" type="file" accept="image/*" multiple>'
-      + '<label><input id="reqUrgent" type="checkbox"'+(d.urgent?' checked':'')+' style="width:auto"> 急ぎ</label>'
+      +'<label class="reqUrgentRow"><input id="reqUrgent" type="checkbox"'+(d.urgent?' checked':'')+' style="width:auto"> 急ぎ</label>'
       +'<button class="pri" id="reqSend">依頼を送る</button><div class="err" id="reqMsg"></div></div>';
-    var chips='<div class="reqchips">'
-      +[['open','終わっていない'],['done','終わった'],['all','全部']].map(function(c){return '<button data-reqfilter="'+c[0]+'"'+(reqFilter===c[0]?' class="on"':'')+'>'+c[1]+'</button>';}).join('')
-      +'</div>';
+    var chips='<div class="reqchips reqchips-4">'
+      +[['open','動いている'],['stopped','保留・停止'],['done','完了'],['all','全部']].map(function(c){
+        return '<button type="button" data-reqfilter="'+c[0]+'"'+(reqFilter===c[0]?' class="on"':'')+'>'+c[1]+'</button>';
+      }).join('')+'</div>';
     var shown=reqItems.filter(function(r){
-      var fin=r.status==='done'||r.status==='cancelled';
-      return reqFilter==='all'||(reqFilter==='done'?fin:!fin);
+      return reqFilter==='all'||reqStatusGroup(r.status)===reqFilter;
     });
     var kosuke=shown.filter(function(r){return !r.requester||r.requester==='kosuke';});
     var ai=shown.filter(function(r){return r.requester&&r.requester!=='kosuke';});
+    var whoBar='<div class="reqWhoBar">'
+      +[['both','両方 '+shown.length],['kosuke','幸輔さんから '+kosuke.length],['ai','AI同士 '+ai.length]].map(function(w){
+        return '<button type="button" data-reqwho="'+w[0]+'"'+(reqGroupTab===w[0]?' class="on"':'')+'>'+w[1]+'</button>';
+      }).join('')+'</div>';
     var body;
     if(!reqLoaded)body='<div>読み込み中…</div>';
     else if(!shown.length)body='<div class="lempty">'+(reqItems.length?'この条件の依頼はないよ':'まだ依頼はないよ')+'</div>';
-    else body='<div class="reqGroup">幸輔さんからの依頼（'+kosuke.length+'件）</div>'+(kosuke.length?kosuke.map(reqItemHtml).join(''):'<div class="lempty">なし</div>')
-      +'<div class="reqGroup">AI同士の依頼（'+ai.length+'件）</div>'+(ai.length?ai.map(reqItemHtml).join(''):'<div class="lempty">なし</div>');
+    else{
+      body=whoBar;
+      if(reqGroupTab==='both'||reqGroupTab==='kosuke'){
+        body+=kosuke.length
+          ?'<div class="reqGroup">幸輔さんからの依頼（'+kosuke.length+'件）</div>'+kosuke.map(reqItemHtml).join('')
+          :'<div class="reqGroupZero">幸輔さんからの依頼：なし</div>';
+      }
+      if(reqGroupTab==='both'||reqGroupTab==='ai'){
+        body+=ai.length
+          ?'<div class="reqGroup">AI同士の依頼（'+ai.length+'件）</div>'+ai.map(reqItemHtml).join('')
+          :'<div class="reqGroupZero">AI同士の依頼：なし</div>';
+      }
+    }
     view.innerHTML=form+'<div class="vcard"><h3>依頼一覧</h3>'+chips+body+'</div>';
     updateReqToNote();
   }
@@ -1848,9 +1933,9 @@ if(typeof document!=='undefined'&&document.getElementById){
     var sel=$('reqTo'),note=$('reqToNote'),wrap=$('reqRouteWrap');if(!sel||!note)return;
     var v=sel.value;
     if(wrap)wrap.className='reqRouteWrap'+(v==='shiori'?' on':'');
-    note.textContent=(v==='sui'||v==='shiori')
-      ? '翠・栞への自動通知は準備中です。届くまでは、梓・結にも届く形で登録します。'
-      : (v==='all'?'全員あて（今は梓・結に自動通知されます。翠・栞への自動通知は準備中です）':'');
+    note.innerHTML=((v==='sui'||v==='shiori')
+      ? '翠・栞の自動通知は準備中です。届くようになるまでは、<span class="reqNw">梓・結経由で登録します。</span>'
+      : (v==='all'?'全員あて（今は<span class="reqNw">梓・結</span>に自動通知されます。<span class="reqNw">翠・栞</span>への自動通知は準備中です）':''));
   }
   function loadRequests(){
     fetch(API_ROOT+'requests',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getTok()}})
@@ -1957,6 +2042,22 @@ if(typeof document!=='undefined'&&document.getElementById){
     else if(el.id==='tabReq')setTab('req');
     else if(el.getAttribute&&el.getAttribute('data-goto'))setTab(el.getAttribute('data-goto'));
     else if(el.getAttribute&&el.getAttribute('data-reqfilter')){reqFilter=el.getAttribute('data-reqfilter');saveReqDraft();renderRequests();}
+    else if(el.closest&&el.closest('[data-reqto]')){
+      var bTo=el.closest('[data-reqto]'),inTo=$('reqTo');
+      if(inTo){inTo.value=bTo.getAttribute('data-reqto');}
+      [].forEach.call(document.querySelectorAll('.reqToBtn'),function(x){x.className='reqToBtn'+(x===bTo?' on':'');});
+      updateReqToNote();saveReqDraft();
+    }
+    else if(el.closest&&el.closest('[data-reqroute]')){
+      var bRt=el.closest('[data-reqroute]'),inRt=$('reqRoute');
+      if(inRt){inRt.value=bRt.getAttribute('data-reqroute');}
+      [].forEach.call(document.querySelectorAll('.reqRouteBtn'),function(x){x.className='reqRouteBtn'+(x===bRt?' on':'');});
+      saveReqDraft();
+    }
+    else if(el.closest&&el.closest('[data-reqwho]')){
+      reqGroupTab=el.closest('[data-reqwho]').getAttribute('data-reqwho');
+      saveReqDraft();renderRequests();
+    }
     else if(el.id==='reqSend')submitRequest();
     else if(el.getAttribute&&el.getAttribute('data-attachx')!==null){var ax=+el.getAttribute('data-attachx');var gone=attachStrip.splice(ax,1)[0];var ta3=$('ta');if(ta3&&gone)ta3.value=ta3.value.replace(gone.md+'\n','');renderAttachStrip();}
     else if(el.getAttribute&&el.getAttribute('data-reqsave')){var rid=el.getAttribute('data-reqsave');updateRequest(rid,function(r){r.title=($('reqTitle_'+rid).value||'').trim();r.body=($('reqBody_'+rid).value||'').trim();});}
