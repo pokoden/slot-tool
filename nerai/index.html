@@ -156,7 +156,7 @@ let se=null;document.addEventListener('focusin',ev=>{if(isN(ev.target))se=ev.tar
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const API='https://api.github.com/repos/pokoden/slot-data/';
+const API='https://api.github.com/repos/pokoden/tool-data/';
 const tok=()=>LS.get('v2_token','');
 const TABS=[['imp','取り込み'],['ken','日別集計'],['kb','項目別集計'],['tou','当日'],['zu','図面'],['ana','台分析'],['ner','狙い'],['np','各種数値設定'],['sc','標準指数チェック'],['set','設定']];
 let tab=LS.get('nr_tab','imp');if(!TABS.some(t=>t[0]===tab&&!t[2]))tab='imp';
@@ -181,7 +181,7 @@ const fSame=(f,v)=>!!f&&(f.txt!=null?f.txt===v:f.h!=null&&f.h===hs(v));
 const dropTxt=()=>{for(const k in S.files){const f=S.files[k];if(f&&f.txt!=null){f.h=hs(f.txt);f.txt=null}}};
 async function loadAll(){NRC={};S.loaded=false;S.loadErr='';S.files={};S.rows=[];S.agg={};
  if(!tok()){S.loadErr='この画面にはGitHubトークンが入ってないよ。下の欄に、スロ判別ツールと同じトークンを入れてね。';S.needTok=true;return}
- S.needTok=false;const why=st=>st===401?'トークンが違うか期限切れみたい（401）':st===403?'トークンに slot-data の読み書き権限がないか、回数制限（403）':st===404?'slot-data が見えない（404）。トークンの対象リポジトリを確認してね':'通信エラー（'+st+'）';
+ S.needTok=false;const why=st=>st===401?'トークンが違うか期限切れみたい（401）':st===403?'トークンに tool-data の読み書き権限がないか、回数制限（403）':st===404?'tool-data が見えない（404）。トークンの対象リポジトリを確認してね':'通信エラー（'+st+'）';
  const r=await gh('contents/nerai'); if(!r.ok){if(r.status===401||r.status===404)S.needTok=true;throw new Error('一覧の読み込みに失敗：'+why(r.status))}
  const all=(await r.json()).filter(f=>f.type==='file');const list=all.filter(f=>/\.json$/.test(f.name));
  for(const f of all)if(!/\.json$/.test(f.name))S.files['nerai/'+f.name]={sha:f.sha,txt:null};

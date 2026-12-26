@@ -136,7 +136,7 @@ R.bump=(cur,bak,key,del)=>{const now=new Date().toISOString(),kf=key||(x=>x&&x.i
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const API='https://api.github.com/repos/pokoden/slot-data/contents/';
+const API='https://api.github.com/repos/pokoden/tool-data/contents/';
 const PATH='seikatsu/seikatsu.json';
 const tok=()=>LS.get('v2_token','')||'';
 const yen=n=>{n=Math.round(+n||0);return (n<0?'-':'')+'¥'+Math.abs(n).toLocaleString()};
@@ -170,17 +170,9 @@ function fill(){const b=defData();for(const k in b)if(D[k]==null)D[k]=b[k];for(c
 fill();
 if(tab==='money')tab='home';
 
-// r167 記念日（家系図・読み取りのみ）と固定予定
-let ANV=LS.get('sk2_anniv',[]);if(!Array.isArray(ANV))ANV=[];
-function anMD(s){s=String(s||'').trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));if(!s)return null;let m=s.match(/^(?:\d{4}\s*[-\/.年]\s*)?(\d{1,2})\s*[-\/.月]\s*(\d{1,2})\s*日?$/);if(!m)m=s.match(/^\d{4}(\d{2})(\d{2})$/);if(!m)return null;const mo=+m[1],d=+m[2];return mo>=1&&mo<=12&&d>=1&&d<=31?{m:mo,d}:null}
-function anCalc(K){const P=(K&&K.people||[]).filter(p=>p&&!p.deleted&&p.id),by=new Map(P.map(p=>[p.id,p]));const me=K&&K.meta&&K.meta.self;if(!me||!by.has(me))return[];
- const par=id=>{const p=by.get(id);return p?[p.father,p.mother].filter(x=>x&&by.has(x)):[]};
- const sib=id=>{const ps=par(id);return ps.length?P.filter(q=>q.id!==id&&par(q.id).some(x=>ps.includes(x))).map(q=>q.id):[]};
- const M=by.get(me),S=new Set();const F=M.father&&by.has(M.father)?M.father:null,Mo=M.mother&&by.has(M.mother)?M.mother:null;
- for(const p of[F,Mo]){if(!p)continue;S.add(p);par(p).forEach(x=>S.add(x));sib(p).forEach(x=>S.add(x))}sib(me).forEach(x=>S.add(x));S.delete(me);
- const out=[];for(const id of S){const p=by.get(id),n=String(p.name||'').trim();if(!n)continue;const b=anMD(p.birth);if(b)out.push({m:b.m,d:b.d,n:'🎂'+n});const x=anMD(p.death);if(x)out.push({m:x.m,d:x.d,n:'✝'+n})}return out}
-async function anLoad(){if(!tok())return;try{const r=await fetch(API+'kakeizu.json?t='+Date.now(),{headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github.raw'},cache:'no-store'});if(!r.ok)return;const K=JSON.parse(await r.text());const L=anCalc(K);if(JSON.stringify(L)!==JSON.stringify(ANV)){ANV=L;LS.set('sk2_anniv',L);render()}}catch(e){}}
-function evOn(d){const mo=+d.slice(5,7),dd=+d.slice(8,10),o=[];for(const f of(D.set.fixedEv||[]))if(+f.m===mo&&+f.d===dd&&String(f.n||'').trim())o.push({n:String(f.n).trim(),tm:f.tm||''});for(const a of ANV)if(a.m===mo&&a.d===dd)o.push({n:a.n,tm:''});return o}
+// 固定予定
+try{localStorage.removeItem('sk2_anniv')}catch(e){}
+function evOn(d){const mo=+d.slice(5,7),dd=+d.slice(8,10),o=[];for(const f of(D.set.fixedEv||[]))if(+f.m===mo&&+f.d===dd&&String(f.n||'').trim())o.push({n:String(f.n).trim(),tm:f.tm||''});return o}
 const fxL=()=>(D.set.fixedEv=Array.isArray(D.set.fixedEv)?D.set.fixedEv:[]);
 function fxAdd(){fxL().push({id:uid(),m:+CUR.slice(5,7),d:1,n:'',tm:''});save();render()}
 function fxSet(id,k,v){const f=fxL().find(x=>x.id===id);if(!f)return;f[k]=k==='n'||k==='tm'?v:+v;save();render()}
@@ -201,7 +193,7 @@ let bootDone=false;const HADCACHE=!!LS.get('sk2_data',null);
 async function push(){if(!tok()||!loaded||saving)return;saving=true;st('保存中');try{for(let i=0;i<3;i++){const r=await fetch(API+PATH,{method:'PUT',headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:'seikatsu',content:b64(JSON.stringify(D)),...(sha?{sha}:{})})});if(r.status===409||r.status===422){const g=await gh(PATH);sha=g.sha||null;continue}if(!r.ok)throw new Error(r.status);sha=(await r.json()).content.sha;LS.set('sk2_dirty',0);st('保存済み');break}}catch(e){st('保存失敗')}saving=false}
 function st(t){$('st').textContent=t;if(/失敗/.test(t))R166.fail(t==='保存失敗'?'':t);else if(/保存済み|同期済み/.test(t))R166.ok()}
 async function boot(){applyFixed();render();if(!tok()){st('トークン未設定');loaded=false;bootDone=true;render();return}
- try{const g=await gh(PATH);if(g.nf){const o=await gh('seikatsu.json').catch(()=>({nf:1}));if(!o.nf&&!LS.get('sk2_data',null)){D=migrate(o.data);fill()}}else{sha=g.sha;if(!LS.get('sk2_dirty',0)||String(g.data.updatedAt||'')>String(D.updatedAt||'')||(+g.data.importRev||0)>(+D.importRev||0)){D=g.data;fill();LS.set('sk2_data',D);LS.set('sk2_dirty',0)}}loaded=true;if(applyFixed()||LS.get('sk2_dirty',0)||window.migW){window.migW=0;save()}st('同期済み');R166.bkDaily('seikatsu');anLoad()}catch(e){st('読み込み失敗');}
+ try{const g=await gh(PATH);if(g.nf){const o=await gh('seikatsu.json').catch(()=>({nf:1}));if(!o.nf&&!LS.get('sk2_data',null)){D=migrate(o.data);fill()}}else{sha=g.sha;if(!LS.get('sk2_dirty',0)||String(g.data.updatedAt||'')>String(D.updatedAt||'')||(+g.data.importRev||0)>(+D.importRev||0)){D=g.data;fill();LS.set('sk2_data',D);LS.set('sk2_dirty',0)}}loaded=true;if(applyFixed()||LS.get('sk2_dirty',0)||window.migW){window.migW=0;save()}st('同期済み');R166.bkDaily('seikatsu')}catch(e){st('読み込み失敗');}
  try{const[a,p,c,sd]=await Promise.all(['data.json','pachinko.json','chodama.json','data.json'].map(f=>gh(f).catch(()=>({nf:1}))));
   const recs=es=>{const m=new Map();for(const x of es||[]){if(!x||!x.id)continue;const o=m.get(x.id);if(!o||String(x.updatedAt||'')>String(o.updatedAt||''))m.set(x.id,x)}const best=new Map();for(const e of m.values()){if(e.deleted)continue;const key=(e.st&&e.st.recId)||e.id,o=best.get(key);if(!o||String(e.saved||'')>String(o.saved||''))best.set(key,e)}return[...best.values()]};const by={};for(const s of[a,p]){for(const e of recs((s.data&&s.data.entries)||[])){const d=e.date||String(e.saved||'').slice(0,10);if(!d||e.yen==null||!isFinite(+e.yen))continue;const o=by[d]=by[d]||{yen:0,h:0};o.yen+=+e.yen;o.h+=+e.hours>0?+e.hours:0}}slot.byDate=by;
   if(c.data&&c.data.ev){const stores=(a.data&&a.data.stores)||[],sm={};for(const s of stores)sm[s.name]=s;let y=0;for(const e of c.data.ev){if(e.deleted||e.t!=='set'||!e.n)continue;const s=sm[e.store]||{};let per=3.57;if(e.k==='s'&&s.ex)per=100/s.ex;else if(e.k==='p'&&s.val)per=s.val;y+=e.n*per}chodamaYen=Math.round(y*0.95)}

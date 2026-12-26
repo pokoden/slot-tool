@@ -1,6 +1,6 @@
 /* プロンプト作成 r325 */
 (() => {
-const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
+const API = 'https://api.github.com/repos/pokoden/tool-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
 const USER_PATH = 'prompt/user.json';
 const GAL_DIR = 'prompt/gallery/';

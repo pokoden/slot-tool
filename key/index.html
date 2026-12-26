@@ -93,7 +93,6 @@ button:disabled{opacity:.5}
 <div class="card">
 <h2>設定</h2>
 <div class="row">
-<button id="importOld">旧金庫から移す</button>
 <button id="importFileBtn">旧金庫ファイルを選んで移す</button>
 <input id="importFile" type="file" accept=".enc,.json,application/json" class="hidden">
 <button id="changeToken2">トークンを変える</button>
@@ -359,21 +358,6 @@ async function importOldEnc(enc){
  await persist('旧金庫から'+added+'件移したよ');
  render();
 }
-$('importOld').onclick=async function(){
- if(!confirm('旧金庫の中身を、このキーアプリへ移す？'))return;
- var oldToken='';
- try{oldToken=JSON.parse(localStorage.getItem('v2_token')||'""')||''}catch(e){}
- if(!oldToken)oldToken=token;
- $('importOld').disabled=true;$('status').textContent='旧金庫を読んでいるよ…';
- try{
-  var r=await fetch('https://api.github.com/repos/pokoden/slot-data/contents/ai-board/key-vault.enc?ref=main',{cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+oldToken}});
-  if(!r.ok)throw new Error('旧金庫を読めなかったよ。（'+r.status+'）');
-  var j=await r.json();
-  await importOldEnc(JSON.parse(b64ToUtf8(j.content)));
- }catch(e){
-  $('status').textContent=e.message||'旧金庫を開けなかったよ。合言葉が同じか確認してね。';
- }finally{$('importOld').disabled=false}
-};
 $('importFileBtn').onclick=function(){$('importFile').click()};
 $('importFile').onchange=async function(){
  var f=$('importFile').files&&$('importFile').files[0];

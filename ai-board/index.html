@@ -1654,7 +1654,7 @@ function ghMediaHtml(path, name) {
 function renderMd(text) {
   var t = esc(text), stash = [];
   function put(html) { stash.push(html); return '§' + (stash.length - 1) + '§'; }
-  var GHRE = 'https://github\\.com/pokoden/(?:ai-board/blob/main/|slot-data/blob/main/ai-board/)(files/[A-Za-z0-9._%/-]+)';
+  var GHRE = 'https://github\\.com/pokoden/ai-board/blob/main/(files/[A-Za-z0-9._%/-]+)';
   t = t.replace(new RegExp('!?\\[([^\\]]*)\\]\\(' + GHRE + '\\)', 'g'), function (m, name, path) { return put(ghMediaHtml(path, name)); });
   t = t.replace(new RegExp(GHRE, 'g'), function (m, path) { return put(ghMediaHtml(path, '')); });
   t = t.replace(/!\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, function (m, alt, url) { return put('<img src="' + url + '" alt="' + esc(alt) + '" loading="lazy">'); });
@@ -2828,7 +2828,7 @@ function renderVault() {
 function unlockKey() {
   var inp = $('keyPw'); if (!inp) return;
   var pw = inp.value, err = $('keyErr');
-  apiGetJson('key-vault.enc', null).then(function (r) {
+  Promise.reject(new Error('キーアプリへ移行済みです')).then(function (r) {
     var d = JSON.parse(decodeContent(r.json));
     return vaultKey(pw, d, 'decrypt').then(function (key) {
       return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(d.iv) }, key, b64ToBytes(d.ct));
@@ -2847,11 +2847,11 @@ function saveKey() {
     var iv = crypto.getRandomValues(new Uint8Array(12));
     return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(text)).then(function (ct) {
       var d = { salt: vaultMeta.salt, iter: vaultMeta.iter, hash: vaultMeta.hash, iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)) };
-      return apiPut('key-vault.enc', JSON.stringify(d) + '\n', vaultSha, 'キー金庫を更新');
+      return Promise.reject(new Error('キーアプリへ移行済みです'));
     });
   }).then(function () {
     vaultItems = text; vaultEditing = false;
-    return apiGetJson('key-vault.enc', null).then(function (r) { if (r && r.json) vaultSha = r.json.sha; }).catch(function () {});
+    return Promise.reject(new Error('キーアプリへ移行済みです')).then(function (r) { if (r && r.json) vaultSha = r.json.sha; }).catch(function () {});
   }).then(function () { renderVault(); }).catch(function () { if (err) err.textContent = '保存できませんでした。'; });
 }
 function syncSenderButtons() {
@@ -3519,19 +3519,9 @@ function openPrivateUrl(url, name) {
     var pm = String(url || '').match(/https:\/\/github\.com\/pokoden\/ai-board\/blob\/main\/(.+)$/);
     if (pm) { openMeetingPdf(pm[1], name || 'PDF'); return; }
   }
-  var m = String(url || '').match(/https:\/\/github\.com\/pokoden\/(?:ai-board\/blob\/main\/|slot-data\/blob\/main\/ai-board\/)(.+)$/);
+  var m = String(url || '').match(/https:\/\/github\.com\/pokoden\/ai-board\/blob\/main\/(.+)$/);
   if (!m) { window.open(url, '_blank'); return; }
   var path = m[1];
-  if (url.indexOf('slot-data') >= 0) {
-    fetch('https://api.github.com/repos/pokoden/slot-data/contents/ai-board/' + path, { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + getTok() } })
-      .then(function (res) { return res.json(); })
-      .then(function (j) {
-        var bytes = b64ToBytes(j.content || '');
-        var u = URL.createObjectURL(new Blob([bytes]));
-        window.open(u, '_blank');
-      }).catch(function () { showToast('開けませんでした'); });
-    return;
-  }
   ghBlobUrl(path).then(function (u) { window.open(u, '_blank'); }).catch(function () { showToast('開けませんでした'); });
 }
 function bootData() {

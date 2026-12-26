@@ -4095,7 +4095,7 @@ function home(){$('mach').classList.add('hidden');$('home').classList.remove('hi
  <button onclick="saveToken()">保存</button><button class="sub" onclick="syncNow(true)">今すぐ同期</button>${R166.bkHtml('slot')}<button class="sub" onclick="copyToken()">トークンをコピー</button><button class="sub sm" onclick="clearToken()">鍵を削除</button>
  <p class="note" id="sy_st"></p></div>`;renderStores();banner();syncStatus();homeBindLP()}
 // ===== GitHub同期 =====
-const SYNC_URL='https://api.github.com/repos/pokoden/slot-data/contents/data.json';
+const SYNC_URL='https://api.github.com/repos/pokoden/tool-data/contents/data.json';
 let syncing=false,again=false,syncT=null;
 let firstSyncDone=false;
 const needLoad=()=>!firstSyncDone&&!!LS.get('v2_token','')&&rawHist().length===0;

@@ -467,7 +467,7 @@ function parseKvRows(body){
 function renderBody(text){
   var t=esc(text),stash=[];
   function put(html){stash.push(html);return '§'+(stash.length-1)+'§';}
-  var GHRE='https://github\\.com/pokoden/(?:ai-board/blob/main/|slot-data/blob/main/ai-board/)(files/[A-Za-z0-9._%/-]+)';
+  var GHRE='https://github\\.com/pokoden/ai-board/blob/main/(files/[A-Za-z0-9._%/-]+)';
   t=t.replace(new RegExp('!?\\[([^\\]]*)\\]\\('+GHRE+'\\)','g'),function(m,name,path){return put(ghMediaHtml(path,name));});
   t=t.replace(new RegExp(GHRE,'g'),function(m,path){return put(ghMediaHtml(path,''));});
   t=t.replace(/!\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g,function(m,alt,url){return put('<img src="'+url+'" alt="'+esc(alt)+'" loading="lazy">');});
@@ -1917,7 +1917,7 @@ if(typeof document!=='undefined'&&document.getElementById){
   function unlockKey(){
     var inp=$('keyPw');if(!inp)return;
     var pw=inp.value,err=$('keyErr');
-    apiGetJson('key-vault.enc',null).then(function(r){
+    Promise.reject(new Error('キーアプリへ移行済みです')).then(function(r){
       var d=JSON.parse(b64ToUtf8(r.json.content));
       return vaultKey(pw,d,'decrypt').then(function(key){
         return crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(d.iv)},key,b64ToBytes(d.ct));
@@ -1936,11 +1936,11 @@ if(typeof document!=='undefined'&&document.getElementById){
       var iv=crypto.getRandomValues(new Uint8Array(12));
       return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(text)).then(function(ct){
         var d={salt:vaultMeta.salt,iter:vaultMeta.iter,hash:vaultMeta.hash,iv:bytesToB64(iv),ct:bytesToB64(new Uint8Array(ct))};
-        return apiPut('key-vault.enc',JSON.stringify(d)+'\n',vaultSha,'キー金庫を更新');
+        return Promise.reject(new Error('キーアプリへ移行済みです'));
       });
     }).then(function(){
       vaultItems=text;vaultEditing=false;
-      return apiGetJson('key-vault.enc',null).then(function(r){if(r&&r.json)vaultSha=r.json.sha;}).catch(function(){});
+      return Promise.reject(new Error('キーアプリへ移行済みです')).then(function(r){if(r&&r.json)vaultSha=r.json.sha;}).catch(function(){});
     }).then(function(){renderKey();}).catch(function(e){
       if(err)err.textContent='保存できませんでした。開き直してから、もう一度試してください。';
     });

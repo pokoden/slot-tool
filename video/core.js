@@ -50,8 +50,8 @@ async function askPersist(){try{if(navigator.storage&&navigator.storage.persist)
 const DEV={music:new Map(),video:new Map()};
 async function loadDev(){DEV.music=new Map();DEV.video=new Map();for(const[,f]of await IDB.all('files'))if(f&&f.done&&DEV[f.kind])DEV[f.kind].set(f.key,f)}
 
-// ===== 同期データ（GitHub の slot-data/media/音楽・動画.json） =====
-const GH_ROOT='https://api.github.com/repos/pokoden/slot-data/',REPO=GH_ROOT+'contents/';
+// ===== 同期データ（GitHub の tool-data/media/音楽・動画.json） =====
+const GH_ROOT='https://api.github.com/repos/pokoden/tool-data/',REPO=GH_ROOT+'contents/';
 const tok=()=>LS.get('v2_token','')||'';
 const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=0x8000)r+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(r)},b64d=s=>{const x=atob(String(s).replace(/\s/g,''));const b=new Uint8Array(x.length);for(let i=0;i<x.length;i++)b[i]=x.charCodeAt(i);return new TextDecoder().decode(b)};
 const ghH=()=>({Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json'});
@@ -95,7 +95,7 @@ async function syncNow(k){if(!k||!tok())return;if(navigator.onLine===false){syMs
   const d=new Date(),p=n=>String(n).padStart(2,'0');syMsg(`最終同期 ${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`)}
  catch(e){syMsg('エラー：'+(e.message||e))}finally{SY.busy[k]=0;if(SY.on)try{SY.on()}catch(e){}if(SY.again[k]){SY.again[k]=0;syncSoon(k,500)}}}
 
-// ===== 接続の合図（slot-data/media/sig_*.json を使う） =====
+// ===== 接続の合図（tool-data/media/sig_*.json を使う） =====
 const SIG={async put(name,data){for(let i=0;i<4;i++){const g=await ghGet('media/'+name+'.json');const r=await ghPut('media/'+name+'.json',data,g.sha,'media signal');if(r.ok)return;if(r.status===409||r.status===422){await sleep(300);continue}throw new Error('合図の保存失敗 '+r.status)}throw new Error('合図の保存失敗')},
  async get(name){return(await ghGet('media/'+name+'.json')).data}};
 
