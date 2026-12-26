@@ -1261,12 +1261,12 @@ main {
         <button class="chip" data-lf="file">保存ファイル</button>
         <button class="chip" data-lf="card">カード</button>
       </div>
-      <div style="font-size:12px;font-weight:600;color:var(--sub);margin:0 0 5px">翠の記憶</div>
-      <div class="chips" id="suiMemoryChips" aria-label="翠の記憶">
-        <button type="button" class="chip" data-memory="hikitsugi/sui/team.md">チーム運営・会議</button>
-        <button type="button" class="chip" data-memory="hikitsugi/sui/slot.md">設定狙い・分析</button>
-        <button type="button" class="chip" data-memory="hikitsugi/sui/invest.md">投資・資産管理</button>
-        <button type="button" class="chip" data-memory="hikitsugi/sui/dev.md">自動化・開発</button>
+      <div class="chips" id="memberMemoryChips" aria-label="記憶" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;overflow:visible">
+        <button type="button" class="chip" data-memory="hikitsugi/sui.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">翠の<br>記憶</button>
+        <button type="button" class="chip" data-memory="hikitsugi/azusa.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">梓の<br>記憶</button>
+        <button type="button" class="chip" data-memory="hikitsugi/yui.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">結の<br>記憶</button>
+        <button type="button" class="chip" data-memory="hikitsugi/shiori.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">栞の<br>記憶</button>
+        <button type="button" class="chip" data-memory="hikitsugi/kosuke.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">幸輔の<br>記憶</button>
       </div>
       <div class="search-info" id="logSearchInfo" style="display:none"></div>
       <div id="logList" class="card-list"></div>
@@ -2592,8 +2592,8 @@ function renderLog() {
         if (hayHas(g.title + ' ' + it.title + ' ' + it.url, q)) rows.push('<a class="file-link" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + '</a>');
       });
     });
-    document.querySelectorAll('#suiMemoryChips [data-memory]').forEach(function (b) {
-      var path = b.getAttribute('data-memory'), label = '翠の記憶：' + b.textContent.trim();
+    document.querySelectorAll('#memberMemoryChips [data-memory]').forEach(function (b) {
+      var path = b.getAttribute('data-memory'), label = b.textContent.trim();
       if (hayHas(label + ' ' + path, q)) rows.push('<button type="button" class="file-link" data-card="' + esc(path) + '">' + esc(label) + '</button>');
     });
     cardPaths(state.share || '').forEach(function (p) {
@@ -2810,8 +2810,8 @@ function loadLog() {
 function openCard(path) {
   apiGetText(path).then(function (x) {
     state.cardCache[path] = x;
-    var memoryButton = Array.from(document.querySelectorAll('#suiMemoryChips [data-memory]')).find(function (b) { return b.getAttribute('data-memory') === path; });
-    openDetail(memoryButton ? '翠の記憶：' + memoryButton.textContent.trim() : path, '<div class="md" id="cardView">' + renderMd(x.text) + '</div><div class="act-row"><button type="button" class="mini-btn" id="cardEditBtn" data-cardpath="' + esc(path) + '">編集</button></div>');
+    var memoryButton = Array.from(document.querySelectorAll('#memberMemoryChips [data-memory]')).find(function (b) { return b.getAttribute('data-memory') === path; });
+    openDetail(memoryButton ? memoryButton.textContent.trim() : path, '<div class="md" id="cardView">' + renderMd(x.text) + '</div><div class="act-row"><button type="button" class="mini-btn" id="cardEditBtn" data-cardpath="' + esc(path) + '">編集</button></div>');
   }).catch(function () { showToast('カードを開けませんでした'); });
 }
 
@@ -3361,7 +3361,7 @@ function bindUi() {
       if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (err) {} }
     }
   });
-  $('suiMemoryChips').addEventListener('click', function (e) {
+  $('memberMemoryChips').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-memory]'); if (!b) return;
     if (!getTok()) { showToast('記録を読むには接続設定が必要です'); return; }
     openCard(b.getAttribute('data-memory'));
