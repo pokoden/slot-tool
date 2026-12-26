@@ -3407,7 +3407,7 @@ function bindUi() {
     syncSenderButtons();
     showToast('送信者を切り替えました');
   });
-  $('keyBtn').addEventListener('click', function () { renderVault(); openSheet('vaultOverlay'); });
+  $('keyBtn').addEventListener('click', function () { window.open('../key/', '_blank'); });
   $('vaultBody').addEventListener('click', function (e) {
     if (e.target.id === 'keyUnlock') unlockKey();
     if (e.target.id === 'keyEdit') { vaultEditing = true; renderVault(); }
