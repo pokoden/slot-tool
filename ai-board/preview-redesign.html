@@ -1578,7 +1578,10 @@ function fetch(input,opts) {
   if(path==='lists.json'&&sampleMode==='error')return reply(503,{});
   if(path==='requests/demo-2.json'&&sampleMode==='partial')return reply(503,{});
   if(path==='log/giji-'+sampleDay(0).slice(0,7)+'.md'){if(sampleMode==='giji-error')return reply(503,{});if(sampleMode==='giji-404')return reply(404,{});if(sampleMode==='giji-forbidden')return reply(403,{});}
-  if(path==='files/demo/annual-report.pdf')return reply(200,{sha:'demo-pdf',encoding:'base64',content:demoPdfB64});
+  if(path==='files/demo/annual-report.pdf'){
+    if(opts&&opts.headers&&opts.headers.Accept==='application/vnd.github.raw+json')return Promise.resolve(new Response(b64ToBytes(demoPdfB64),{status:200,headers:{'Content-Type':'application/pdf'}}));
+    return reply(200,{sha:'demo-pdf',encoding:'base64',content:demoPdfB64});
+  }
   if(!Object.prototype.hasOwnProperty.call(fixtureFiles,path))return reply(404,{});
   return reply(200,{sha:'demo-'+path,encoding:'base64',content:utf8ToB64(fixtureFiles[path])});
 }
@@ -3396,27 +3399,48 @@ function loadPdfJs() {
   });
   return pdfjsReady;
 }
-function ghFileBytes(path) {
-  return apiGetJson(path, null).then(function (r) {
-    var j = r.json || {};
-    if (j.content && String(j.encoding || 'base64') === 'base64' && String(j.content).replace(/\s/g, '').length > 0) {
-      return b64ToBytes(j.content);
-    }
-    if (j.download_url) {
-      return fetch(j.download_url, { headers: { 'Authorization': 'Bearer ' + getTok() } }).then(function (res) {
-        if (!res.ok) throw new Error('download');
-        return res.arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
-      });
-    }
-    throw new Error('empty');
+// A PDF may exceed the 1 MB Contents JSON limit. Request raw bytes at the
+// same authenticated Contents URL, not a short-lived or returned external URL.
+function ghRawBytes(path) {
+  if(!getTok()||privateBoardPath(GH_BLOB+path)!==path)return Promise.reject(new Error('file_path'));
+  return fetch(API+path,{cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
+    headers:{'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+getTok()}
+  }).then(function(res){
+    if(!res.ok){var e=new Error('raw_http');e.code=res.status;throw e;}
+    return res.arrayBuffer();
+  }).then(function(buf){
+    var bytes=new Uint8Array(buf);
+    if(!bytes.length)throw new Error('empty_file');
+    if(/\.pdf$/i.test(path)&&(bytes.length<5||String.fromCharCode.apply(null,bytes.slice(0,5))!=='%PDF-'))throw new Error('not_pdf');
+    return bytes;
   });
+}
+function ghFileBytes(path) {
+  if(/\.pdf$/i.test(path))return ghRawBytes(path);
+  return apiGetJson(path,null).then(function(r){
+    var j=r.json||{};
+    if(j.content&&String(j.encoding||'base64')==='base64'&&String(j.content).replace(/\s/g,'').length>0)return b64ToBytes(j.content);
+    return ghRawBytes(path);
+  });
+}
+function pdfDocument(pdfjs,bytes){
+  // The embedded PDF library must not require dynamic eval for fonts.
+  return pdfjs.getDocument({data:bytes,isEvalSupported:false}).promise;
+}
+function renderPdfCanvas(page,canvas,width,pixelRatio){
+  var base=page.getViewport({scale:1});
+  // Keep the display sizing and cap excessive canvas memory on small older phones.
+  var scale=width/base.width, ratio=Math.min(2,Math.max(1,pixelRatio||1));
+  var viewport=page.getViewport({scale:scale*ratio});
+  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  return page.render({canvasContext:canvas.getContext('2d'),viewport:viewport}).promise;
 }
 function openMeetingPdf(path, title) {
   openDetail(title || '会議ログ', '<div class="pdf-status" id="pdfStatus">PDFを読み込んでいます…</div><div class="pdf-pages" id="pdfPages"></div>');
   Promise.all([loadPdfJs(), ghFileBytes(path)]).then(function (pair) {
     var pdfjs = pair[0];
     var bytes = pair[1];
-    return pdfjs.getDocument({ data: bytes }).promise;
+    return pdfDocument(pdfjs,bytes);
   }).then(function (pdf) {
     var box = $('pdfPages');
     var status = $('pdfStatus');
@@ -3426,18 +3450,11 @@ function openMeetingPdf(path, title) {
       (function (pageNo) {
         chain = chain.then(function () {
           return pdf.getPage(pageNo).then(function (page) {
-            var base = page.getViewport({ scale: 1 });
-            var width = Math.max(280, (box.clientWidth || 340));
-            var scale = width / base.width;
-            var viewport = page.getViewport({ scale: scale * (window.devicePixelRatio || 1) });
-            var canvas = document.createElement('canvas');
-            canvas.className = 'pdf-page';
-            canvas.width = viewport.width;
-            canvas.height = viewport.height;
-            canvas.style.width = '100%';
-            canvas.style.height = 'auto';
-            box.appendChild(canvas);
-            return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+            var width=Math.max(280,box.clientWidth||340);
+            var canvas=document.createElement('canvas');
+            canvas.className='pdf-page';
+            canvas.style.width='100%';canvas.style.height='auto';box.appendChild(canvas);
+            return renderPdfCanvas(page,canvas,width,window.devicePixelRatio||1);
           });
         });
       })(n);
