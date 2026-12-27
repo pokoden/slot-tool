@@ -1236,6 +1236,9 @@ main {
 .auth-panel{padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:16px;line-height:1.65}
 .auth-panel h2{font-size:19px;margin:0 0 12px}
 .auth-panel li{padding:5px 0}
+.auth-evidence,.auth-opened{padding:10px;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+.auth-evidence a{display:inline-block;min-height:44px;padding:8px 0}
+.auth-opened{background:#eff8f0;color:#176235;white-space:pre-wrap}
 .auth-good{color:#176235}.auth-bad{color:#a22a2a}
 .view,.overlay,.bottom-nav,#openMenuBtn,#openReqBtn,#toast{display:none!important}
 </style>
@@ -1255,12 +1258,14 @@ main {
 
   <main>
     <section class="auth-panel">
-      <h2>本番データを変更しない確認</h2>
+      <h2>本番データを変更しない確認（試験版2）</h2>
       <p>既存の掲示板接続で、架空の投稿・添付を試験用の場所に保存します。実物の資料とカードは読み取りのみ。定期仕事は起動しません。</p>
-      <p>接続が無い場合は入力せず終了します。実行は1回だけで十分です。</p>
+      <p>接続が無い場合は入力せず終了します。実行は1回だけで十分です。投稿に残った実際の添付リンクを開き、同じ内容が表示されるところまで確認します。</p>
       <button id="authStart" type="button" class="submit-btn">認証付き試験を開始</button>
       <p id="authStatus" role="status" aria-live="polite">未実行</p>
       <ol id="authResults" aria-live="polite"></ol>
+      <div id="authEvidence" class="auth-evidence" hidden></div>
+      <p id="authOpened" class="auth-opened" aria-live="polite" hidden></p>
       <a href="./" class="file-link">通常の掲示板へ戻る</a>
     </section>
     <section class="view active" id="view-now">
@@ -1523,7 +1528,8 @@ var localStorage={
 function authReply(status,data){return Promise.resolve(new Response(JSON.stringify(data),{status:status,headers:{'Content-Type':'application/json'}}));}
 function authDeny(){return authReply(403,{message:'Test path blocked'});}
 function authContent(data){return authReply(200,{content:utf8ToB64(data),sha:'isolated-fixture',encoding:'base64'});}
-function authFilePath(p){return /^files\/\d{4}-\d{2}\/\d{8}-\d{4}-[a-z0-9]{1,8}\.txt$/.test(p);}
+function authFilePath(p){return typeof p==='string'&&p.indexOf(authPrefix)===0&&/^files\/\d{4}-\d{2}\/\d{8}-\d{4}-[a-z0-9]{1,8}\.txt$/.test(p.slice(authPrefix.length));}
+function authLinkedFile(p){return authFilePath(p)&&(p===authAttachmentPath||(authBoardText!==null&&authBoardText.indexOf(']('+GH_BLOB+p+')')>=0));}
 function authSend(url,opts){
   // Use the original GitHub origin only, no redirect, cookies, referrer or alternate fallback.
   return window.fetch(url,Object.assign({},opts,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'}));
@@ -1548,7 +1554,7 @@ function fetch(input,opts){
         authBoardText=text;authBoardSha=j.sha;return r;
       });
     });
-    if(p===authAttachmentPath&&authFilePath(p))return authSend(authBase+authPrefix+p,opts);
+    if(authLinkedFile(p))return authSend(url,opts);
     if(p===authAnnual+'.md'||p==='cards/kihon.md')return authSend(url,opts);
     if(p===authAnnual+'.pdf')return authSend(url,opts).then(function(r){
       if(!r.ok)return r;
@@ -1571,7 +1577,7 @@ function fetch(input,opts){
   var value;try{value=b64ToUtf8(b.content);}catch(e){return authDeny();}
   if(authPhase==='attachment'&&authFilePath(p)&&authAttachmentPath===null&&value===authSample&&!b.sha&&b.message==='添付を追加'){
     authPhase='';authAttachmentPath=p;
-    return authSend(authBase+authPrefix+p,opts);
+    return authSend(url,opts);
   }
   if(authPhase==='post'&&p==='board.md'&&authBoardText!==null&&b.sha===authBoardSha&&b.message==='掲示板に投稿'&&authAttachmentPath&&value.length<32000){
     var prefix=authBoardText.endsWith('\n')?authBoardText:authBoardText+'\n';
@@ -1829,6 +1835,8 @@ function privateBoardPath(url) {
   var p;
   try {p=decodeURIComponent(u.pathname.slice('/pokoden/ai-board/blob/main/'.length));} catch(e){return null;}
   if(!p || /[\\?#\u0000-\u001f]/.test(p) || p.split('/').some(function(part){return !part||part==='.'||part==='..'||/(?:vault|secret|token|password|credential|key-vault)/i.test(part);}))return null;
+  // Only this test page accepts the exact physical isolated attachment path.
+  if(authFilePath(p)&&u.href===GH_BLOB+p)return p;
   // Restrict new internal reading to the shared record/card/file trees and public-to-team root text documents.
   if(/^(?:README|share|share-teiki|board|talk)\.md$/.test(p))return p;
   if(/^files\//.test(p))return /\.[A-Za-z0-9]{1,12}$/.test(p)?p:null;
@@ -2564,7 +2572,7 @@ function uploadFile(file) {
   var n = jstNow();
   var em = String(file.name || '').match(/\.([A-Za-z0-9]{1,5})$/);
   var ext = em ? em[1].toLowerCase() : 'bin';
-  var path = 'files/' + n.ymd.slice(0, 7) + '/' + n.ymd.replace(/-/g, '') + '-' + n.hm.replace(':', '') + '-' + Math.random().toString(36).slice(2, 7) + '.' + ext;
+  var path = authPrefix + 'files/' + n.ymd.slice(0, 7) + '/' + n.ymd.replace(/-/g, '') + '-' + n.hm.replace(':', '') + '-' + Math.random().toString(36).slice(2, 7) + '.' + ext;
   return file.arrayBuffer().then(function (buf) {
     return fetch(API_ROOT + path, {
       method: 'PUT', cache: 'no-store',
@@ -3862,7 +3870,7 @@ function openPrivateUrl(url,name) {
   if(/\.(?:md|txt|csv)$/i.test(path)){
     openDetail(name||path.split('/').pop(),'<div class="empty" id="privateLoading">読み込み中…</div>');
     var loading=$('privateLoading');
-    apiGetText(path).then(function(x){
+    return apiGetText(path).then(function(x){
       if($('privateLoading')!==loading)return;
       $('detailBody').innerHTML='<div class="md">'+renderMd(x.text)+'</div>';hydrateMedia($('detailBody'));
     }).catch(function(){
@@ -3971,6 +3979,24 @@ function authLine(label,result,detail){
   li.className=result==='合格'?'auth-good':result==='失敗'?'auth-bad':'';
   $('authResults').appendChild(li);
 }
+var authOpenPromise=null;
+async function authOpenFromLink(a){
+  var url=a.getAttribute('data-board-doc'),p=privateBoardPath(url);
+  if(!authLinkedFile(p)||url!==GH_BLOB+p)throw new Error('not linked isolated attachment');
+  await openPrivateUrl(url,'試験添付.txt');
+  var value=$('detailBody').textContent.trim();
+  if(value!==authSample.trim())throw new Error('opened content mismatch');
+  $('authOpened').textContent=value;
+  $('authOpened').hidden=false;
+  return value;
+}
+function authLinkClick(e){
+  var a=e.target.closest('a[data-board-doc]');
+  if(!a)return;
+  e.preventDefault();
+  authOpenPromise=authOpenFromLink(a);
+  authOpenPromise.catch(function(){$('authOpened').textContent='添付を開けませんでした。';$('authOpened').hidden=false;});
+}
 async function runAuthCheck(){
   if(authStarted)return;
   authStarted=true;$('authStart').disabled=true;
@@ -3993,14 +4019,23 @@ async function runAuthCheck(){
     if(new TextDecoder().decode(bytes)!==authSample)throw new Error('bytes');
   });
   if(attached){
-    await check('架空投稿の保存・再取得・画面描画',async function(){
+    await check('架空投稿の保存・再取得・リンクから添付を開く',async function(){
       state.room='board.md';state.chatFilter='all';state.tab='chat';
       pendingChatAttachments=[{name:'試験添付.txt',markdown:link,isImage:false,previewUrl:''}];
       authPhase='post';try{await sendChat(authPost);}finally{authPhase='';}
       var x=await apiGetText('board.md');
       if(!x.text.includes(authPost+'\n'+link))throw new Error('post missing');
       await loadChat();
-      if(!state.msgs.some(function(m){return m.body.includes(authPost+'\n'+link);})||!$('chatArea').textContent.includes(authPost))throw new Error('display');
+      var msg=state.msgs.find(function(m){return m.body.includes(authPost+'\n'+link);});
+      if(!msg||!$('chatArea').textContent.includes(authPost))throw new Error('display');
+      // Render the actual re-fetched post, not the locally remembered link.
+      $('authEvidence').innerHTML=renderMd(msg.body);
+      $('authEvidence').hidden=false;
+      var a=$('authEvidence').querySelector('a[data-board-doc]');
+      if(!a||a.getAttribute('data-board-doc')!==GH_BLOB+authAttachmentPath)throw new Error('rendered link mismatch');
+      authOpenPromise=null;a.click();
+      if(!authOpenPromise)throw new Error('link handler not run');
+      await authOpenPromise;
     });
   }else{fail++;authLine('架空投稿','未実施','添付失敗のため');}
   await check('実物のMarkdownの読み込みと表示処理',async function(){
@@ -4028,6 +4063,7 @@ async function runAuthCheck(){
 }
 
 $('authStart').addEventListener('click',runAuthCheck);
+$('authEvidence').addEventListener('click',authLinkClick);
 
 })();
 </script>
