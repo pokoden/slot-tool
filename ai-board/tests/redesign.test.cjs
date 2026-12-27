@@ -81,6 +81,14 @@ for(const n of ['candidate','preview'].filter(n=>fs.existsSync(files[n]))){
 
     t.setMode('pending');t.loadLog();await new Promise(resolve=>setTimeout(resolve,10));
     eq(t.state.gijiPrevStatus,'ready');yes(t.state.gijiPrev.some(e=>e.text.includes('架空の前月記録')));
+    eq(t.state.gijiStatus,'ready');yes(t.state.giji.length>0);
+    t.setMode('giji-zero');const empty=t.loadLog();eq(t.state.gijiStatus,'loading');yes(el.logList.innerHTML.includes('読み込んでいます'));no(el.logList.innerHTML.includes('議事ログは0件'));await empty;
+    eq(t.state.gijiStatus,'ready');yes(el.logList.innerHTML.includes('今月の表示できる議事ログは0件'));no(el.logList.innerHTML.includes('今月の議事ログを取得できませんでした'));
+    for(const mode of ['giji-error','giji-404','giji-forbidden']){
+      t.setMode(mode);await t.loadLog();eq(t.state.gijiStatus,'error');yes(el.logList.innerHTML.includes('件数は未確認'));no(el.logList.innerHTML.includes('今月の表示できる議事ログは0件'));yes(el.logList.innerHTML.includes('id="gijiRetry"'));
+      t.state.logQuery='存在しない言葉';t.renderLog();yes(el.logList.innerHTML.includes('検索結果は不完全'));t.state.logQuery='';
+    }
+    t.setMode('giji-error');const stale=t.loadLog();t.setMode('pending');const fresh=t.loadLog();eq(t.state.gijiStatus,'loading');await Promise.all([stale,fresh]);eq(t.state.gijiStatus,'ready');yes(el.logList.innerHTML.includes('架空の決定事項'));no(el.logList.innerHTML.includes('今月の議事ログを取得できませんでした'));
     t.state.gijiPrevOpen=true;t.renderLog();yes(el.logList.innerHTML.includes('架空の前月記録'));
     t.state.gijiPrevStatus='error';t.state.gijiPrev=[];t.renderLog();yes(el.logList.innerHTML.includes('前月分を取得できませんでした'));
     t.state.gijiPrevStatus='missing';t.renderLog();yes(el.logList.innerHTML.includes('議事ログはありません'));
