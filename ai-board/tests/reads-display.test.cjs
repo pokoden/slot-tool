@@ -1,0 +1,11 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync(process.argv[2]||'candidate-reads-v1.html','utf8');
+const start=src.indexOf('var READ_DISPLAY_MEMBERS=');const end=src.indexOf('function renderChat(',start);
+let ctx={jstNow:()=>({ymd:'2026-12-27',hm:'12:00'}),Date};vm.createContext(ctx);vm.runInContext(src.slice(start,end),ctx);
+let n=0;function eq(a,b){assert.equal(a,b);n++}const valid=ctx.validReadMinute,select=ctx.readMemberKeys;
+for(const bad of ['',null,'2026-02-30 11:00','2026-12-27 25:00','2026-12-27 12:01','2026-12-27','2026-12-27 9:00'])eq(valid(bad),false);
+eq(valid('2026-12-27 11:00'),true);
+let reads={grokbot:'2026-12-27 10:02',muse:'2026-12-27 10:01',kosuke:'2026-12-27 10:00',chatgpt:'2026-12-27 10:05',gemini_api:'2026-12-27 10:04',gemini_app:'2026-12-27 11:00'};
+let msg={sender:'muse',readMinute:'2026-12-27 10:00'};
+eq(select(msg,reads,true).map(x=>x[0]).join(','),'grokbot,chatgpt,gemini_api');eq(select(msg,reads,false).length,0);eq(select({...msg,readMinute:''},reads,true).length,0);eq(select({...msg,sender:'chatgpt'},reads,true).some(x=>x[0]==='chatgpt'),false);eq(ctx.readKeyForSender('gemini'),null);eq(ctx.readKeyForSender('chatgpt'),'chatgpt');
+console.log('reads display: '+n+' checks passed');
