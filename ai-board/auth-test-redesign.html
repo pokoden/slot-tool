@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; font-src data: blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src https://api.github.com; object-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>KAY掲示板・PDFのみ再試験</title>
+<title>KAY掲示板・PDF表示負荷試験</title>
 <style>
 :root {
     --bg: #eef2ef;
@@ -1178,6 +1178,10 @@ main {
 .pdf-pages { display: flex; flex-direction: column; gap: 8px; }
 .pdf-page { display: block; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
 .pdf-status { font-size: 12px; color: var(--sub); margin-bottom: 6px; }
+.pdf-slot {position:relative;width:100%;min-width:0;flex:none;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:6px;}
+.pdf-slot .pdf-page {position:absolute;inset:0;border:0;border-radius:0;}
+.pdf-slot-note {position:absolute;inset:0;width:100%;border:0;background:transparent;color:var(--sub);font-size:14px;min-height:44px;}
+.pdf-slot-note[hidden] {display:none!important;}
 #logChips { gap: 3px; }
 #logChips .chip { padding: 6px 5px; font-size: 11px; }
 #logChips .chip { padding: 6px 3px; font-size: 10.5px; }
@@ -1236,7 +1240,7 @@ main {
 .auth-panel{padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:16px;line-height:1.65}
 .auth-panel h2{font-size:19px;margin:0 0 12px}
 .auth-panel li{padding:5px 0}
-.auth-pdf-preview{border:1px solid var(--line);margin:8px 0;overflow:hidden}
+.auth-pdf-preview{border:1px solid var(--line);margin:8px 0;overflow-y:auto;height:60vh;max-height:60vh;overflow-anchor:none}
 .auth-good{color:#176235}.auth-bad{color:#a22a2a}
 .view,.overlay,.bottom-nav,#openMenuBtn,#openReqBtn,#toast{display:none!important}
 </style>
@@ -1245,7 +1249,7 @@ main {
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <h1>掲示板・PDFのみ再試験</h1>
+      <h1>掲示板・PDF表示負荷試験</h1>
       
     </div>
     <div class="top-actions">
@@ -1256,13 +1260,13 @@ main {
 
   <main>
     <section class="auth-panel">
-      <h2>PDFのみ再試験（試験版3）</h2>
-      <p>合格済みの投稿・添付・カード等は再実行しません。年末総分析レポートの取得・解析・先頭ページ描画だけ調べます。</p>
+      <h2>PDF表示負荷試験（試験版4）</h2>
+      <p>合格済みの投稿・添付・カード等は再実行しません。実物PDFの最初・中央・最後・最初へ移動し、描画保持が最大3枚で、閉じると0枚になることを確認します。</p>
       <p>既存の接続を用い、読み取りのみ。キーの入力・保存も、投稿や定期仕事の起動も行いません。</p>
-      <button id="authStart" type="button" class="submit-btn">PDFだけ再試験</button>
+      <button id="authStart" type="button" class="submit-btn">PDF表示負荷を試験</button>
       <p id="authStatus" role="status" aria-live="polite">未実行</p>
       <ol id="authResults" aria-live="polite"></ol>
-      <div id="authPdfPreview" class="auth-pdf-preview" hidden aria-label="実物PDFの先頭ページ"></div>
+      <div id="authPdfPreview" class="auth-pdf-preview" hidden aria-label="実物PDFの表示負荷試験"><div id="authPdfStatus" class="pdf-status"></div><div id="authPdfPages" class="pdf-pages"></div></div>
       <a href="./" class="file-link">通常の掲示板へ戻る</a>
     </section>
     <section class="view active" id="view-now">
@@ -1864,6 +1868,7 @@ function showToast(msg) {
   showToast._timer = setTimeout(function () { t.classList.remove('show'); }, 1800);
 }
 function closeAllSheets() {
+  stopPdfView();
   document.querySelectorAll('.overlay').forEach(function (ov) { ov.classList.remove('open'); });
 }
 function openSheet(id) {
@@ -3365,50 +3370,162 @@ function ghFileBytes(path) {
     return ghRawBytes(path);
   });
 }
-function pdfDocument(pdfjs,bytes){
-  // The embedded PDF library must not require dynamic eval for fonts.
-  return pdfjs.getDocument({data:bytes,isEvalSupported:false}).promise;
+function pdfLoadingTask(pdfjs,bytes){
+  return pdfjs.getDocument({data:bytes,isEvalSupported:false});
 }
-function renderPdfCanvas(page,canvas,width,pixelRatio){
+function pdfDocument(pdfjs,bytes){return pdfLoadingTask(pdfjs,bytes).promise;}
+function startPdfCanvas(page,canvas,width,pixelRatio){
   var base=page.getViewport({scale:1});
   // Keep the display sizing and cap excessive canvas memory on small older phones.
   var scale=width/base.width, ratio=Math.min(2,Math.max(1,pixelRatio||1));
   var viewport=page.getViewport({scale:scale*ratio});
   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-  return page.render({canvasContext:canvas.getContext('2d'),viewport:viewport}).promise;
+  return page.render({canvasContext:canvas.getContext('2d'),viewport:viewport});
 }
-function openMeetingPdf(path, title) {
-  openDetail(title || '会議ログ', '<div class="pdf-status" id="pdfStatus">PDFを読み込んでいます…</div><div class="pdf-pages" id="pdfPages"></div>');
-  Promise.all([loadPdfJs(), ghFileBytes(path)]).then(function (pair) {
-    var pdfjs = pair[0];
-    var bytes = pair[1];
-    return pdfDocument(pdfjs,bytes);
-  }).then(function (pdf) {
-    var box = $('pdfPages');
-    var status = $('pdfStatus');
-    if (!box) return;
-    var chain = Promise.resolve();
-    for (var n = 1; n <= pdf.numPages; n++) {
-      (function (pageNo) {
-        chain = chain.then(function () {
-          return pdf.getPage(pageNo).then(function (page) {
-            var width=Math.max(280,box.clientWidth||340);
-            var canvas=document.createElement('canvas');
-            canvas.className='pdf-page';
-            canvas.style.width='100%';canvas.style.height='auto';box.appendChild(canvas);
-            return renderPdfCanvas(page,canvas,width,window.devicePixelRatio||1);
-          });
-        });
-      })(n);
+function renderPdfCanvas(page,canvas,width,pixelRatio){return startPdfCanvas(page,canvas,width,pixelRatio).promise;}
+// Keep continuous scrolling, but hold no more than three page canvases.
+// Slots reserve each page's original aspect ratio; page canvases are disposable.
+var PDF_WINDOW_LIMIT=3;
+function pdfWantedPages(rects,top,bottom,limit){
+  var mid=(top+bottom)/2;
+  return rects.map(function(r,i){
+    return {i:i,visible:r.bottom>top&&r.top<bottom,
+      distance:Math.abs((r.top+r.bottom)/2-mid)};
+  }).sort(function(a,b){return Number(b.visible)-Number(a.visible)||a.distance-b.distance||a.i-b.i;})
+    .slice(0,limit).map(function(x){return x.i;});
+}
+function pdfPageCleanup(page){if(page){try{page.cleanup();}catch(e){}}}
+function releasePdfCanvas(canvas){
+  if(!canvas)return;
+  canvas.width=0;canvas.height=0;
+  if(canvas.parentNode)canvas.parentNode.removeChild(canvas);
+}
+function createPdfWindow(pdf,box,status,root){
+  var entries=[],desired=[],job=null,frame=null,disposed=false,prepared=false,lastWidth=0;
+  var maxResident=0;
+  function count(){return entries.filter(function(e){return !!e.canvas;}).length;}
+  function report(){
+    var resident=count();maxResident=Math.max(maxResident,resident);
+    box.dataset.pdfResident=String(resident);box.dataset.pdfPeak=String(maxResident);
+    status.textContent=prepared?pdf.numPages+'ページ':'ページ情報を準備しています…';
+  }
+  function label(e,msg){e.note.textContent=msg||('ページ '+e.no);e.note.hidden=false;}
+  function release(e){
+    if(job&&job.entry===e){job.cancelled=true;if(job.task){try{job.task.cancel();}catch(err){}}return;}
+    if(e.canvas){releasePdfCanvas(e.canvas);e.canvas=null;}
+    pdfPageCleanup(e.page);e.page=null;e.ready=false;e.slot.dataset.pdfReady='0';
+    if(!e.failed)label(e);
+  }
+  function schedule(){
+    if(disposed||!prepared||frame!==null)return;
+    frame=window.requestAnimationFrame(function(){frame=null;update();});
+  }
+  function update(){
+    if(disposed||!prepared)return;
+    var width=Math.max(1,box.clientWidth||340);
+    if(lastWidth&&Math.abs(width-lastWidth)>1){entries.forEach(function(e){e.failed=false;release(e);});}
+    lastWidth=width;
+    var r=root.getBoundingClientRect();
+    desired=pdfWantedPages(entries.map(function(e){return e.slot.getBoundingClientRect();}),r.top,r.bottom,PDF_WINDOW_LIMIT);
+    entries.forEach(function(e,i){if(desired.indexOf(i)<0){e.failed=false;release(e);}});
+    report();
+    if(job)return;
+    var next=desired.find(function(i){var e=entries[i];return !e.ready&&!e.failed;});
+    if(next!==undefined)render(entries[next],width);
+  }
+  async function render(e,width){
+    var j={entry:e,task:null,cancelled:false};job=j;
+    label(e,'ページ '+e.no+' を読み込み中…');
+    try{
+      var page=await pdf.getPage(e.no);e.page=page;
+      if(disposed||j.cancelled||desired.indexOf(e.no-1)<0)return;
+      var canvas=document.createElement('canvas');canvas.className='pdf-page';
+      canvas.style.width='100%';canvas.style.height='100%';
+      e.canvas=canvas;e.slot.appendChild(canvas);report();
+      j.task=startPdfCanvas(page,canvas,width,window.devicePixelRatio||1);
+      await j.task.promise;
+      if(disposed||j.cancelled||desired.indexOf(e.no-1)<0)return;
+      e.ready=true;e.slot.dataset.pdfReady='1';e.note.hidden=true;
+    }catch(err){
+      if(!disposed&&!j.cancelled){
+        e.failed=true;label(e,'ページ '+e.no+' を表示できませんでした。タップして再試行');
+      }
+    }finally{
+      job=null;
+      if(disposed||j.cancelled||!e.ready){
+        if(e.canvas){releasePdfCanvas(e.canvas);e.canvas=null;}
+        pdfPageCleanup(e.page);e.page=null;e.ready=false;e.slot.dataset.pdfReady='0';
+        if(!disposed&&!e.failed)label(e);
+      }
+      report();schedule();
     }
-    return chain.then(function () {
-      if (status) status.textContent = pdf.numPages + 'ページ';
-    });
-  }).catch(function () {
-    var status = $('pdfStatus');
-    if (status) status.textContent = 'PDFを開けませんでした';
+  }
+  function retry(e){
+    if(disposed||!e.failed)return;
+    e.failed=false;label(e);schedule();
+  }
+  async function prepare(){
+    report();
+    // Only inspect page geometry here; no raster is kept for offscreen pages.
+    for(var no=1;no<=pdf.numPages;no++){
+      if(disposed)return;
+      var page=await pdf.getPage(no);
+      if(disposed){pdfPageCleanup(page);return;}
+      var v=page.getViewport({scale:1});
+      if(!Number.isFinite(v.width)||!Number.isFinite(v.height)||v.width<=0||v.height<=0){pdfPageCleanup(page);throw new Error('pdf_geometry');}
+      var slot=document.createElement('div'),note=document.createElement('button');
+      slot.className='pdf-slot';slot.dataset.pdfPage=String(no);slot.style.aspectRatio=v.width+' / '+v.height;
+      note.type='button';note.className='pdf-slot-note';note.textContent='ページ '+no;
+      slot.appendChild(note);box.appendChild(slot);
+      var e={no:no,slot:slot,note:note,canvas:null,page:null,ready:false,failed:false};
+      entries.push(e);note.addEventListener('click',retry.bind(null,e));pdfPageCleanup(page);
+    }
+    if(disposed)return;
+    prepared=true;report();
+    root.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule);
+    window.addEventListener('orientationchange',schedule);
+    schedule();
+  }
+  function dispose(){
+    if(disposed)return;disposed=true;
+    if(frame!==null){window.cancelAnimationFrame(frame);frame=null;}
+    root.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);window.removeEventListener('orientationchange',schedule);
+    desired=[];entries.forEach(release);report();
+  }
+  // Small read-only diagnostics for the test page; the production viewer only calls ready/dispose.
+  function go(no){
+    var e=entries[no-1];if(!e||disposed)return;
+    var rr=root.getBoundingClientRect(),sr=e.slot.getBoundingClientRect();
+    root.scrollTop+=sr.top-rr.top;schedule();
+  }
+  function readyPage(no){return !!(entries[no-1]&&entries[no-1].ready);}
+  return {ready:prepare(),dispose:dispose,go:go,readyPage:readyPage,count:count,peak:function(){return maxResident;}};
+}
+var activePdfView=null;
+function stopPdfView(){
+  var view=activePdfView;if(!view)return;activePdfView=null;view.closed=true;
+  if(view.controller)view.controller.dispose();
+  if(view.loading){try{Promise.resolve(view.loading.destroy()).catch(function(){});}catch(e){}}
+}
+function openMeetingPdf(path,title){
+  openDetail(title||'会議ログ','<div class="pdf-status" id="pdfStatus">PDFを読み込んでいます…</div><div class="pdf-pages" id="pdfPages"></div>');
+  var view={closed:false,loading:null,controller:null};activePdfView=view;
+  var box=$('pdfPages'),status=$('pdfStatus'),root=$('detailOverlay').querySelector('.sheet-body');
+  Promise.all([loadPdfJs(),ghFileBytes(path)]).then(function(pair){
+    if(view.closed||activePdfView!==view)return null;
+    view.loading=pdfLoadingTask(pair[0],pair[1]);return view.loading.promise;
+  }).then(function(pdf){
+    if(!pdf||view.closed||activePdfView!==view)return;
+    if(!root)throw new Error('pdf_view');
+    view.controller=createPdfWindow(pdf,box,status,root);
+    return view.controller.ready;
+  }).catch(function(){
+    if(view.closed||activePdfView!==view)return;
+    status.textContent='PDFを開けませんでした';stopPdfView();
   });
 }
+
 function syncBottomSpace() {
   var nav = document.querySelector('.bottom-nav');
   var composer = document.querySelector('#view-chat .chat-compose');
@@ -3898,6 +4015,7 @@ function bindSheetPull(sheet, top) {
     if (dy >= 70 || flick) {
       sheet.style.transform = 'translateY(110%)';
       var ov = sheet.closest('.overlay');
+      if(ov&&ov.id==='detailOverlay')stopPdfView();
       setTimeout(function () {
         if (ov) ov.classList.remove('open');
         sheet.style.transform = '';
@@ -3927,7 +4045,7 @@ async function runPdfAuth(){
   if(authStarted)return;
   authStarted=true;$('authStart').disabled=true;
   if(!getTok()){$('authStatus').textContent='既存の接続がありません。新しいキーは入力せず終了してください。';return;}
-  var stage='PDF取得',pdf=null;
+  var stage='PDF取得',pdf=null,controller=null;
   $('authStatus').textContent='試験中。終了まで画面を閉じないでください。';
   try{
     var bytes=await ghFileBytes(authPdf);
@@ -3939,16 +4057,30 @@ async function runPdfAuth(){
     pdf=await pdfDocument(lib,bytes);
     if(!pdf.numPages)throw new Error('empty_pdf');
     pdfAuthLine('PDF解析','合格',pdf.numPages+'ページ');
-    stage='先頭ページ取得';
-    var page=await pdf.getPage(1);
-    pdfAuthLine('先頭ページ取得','合格');
-    stage='先頭ページ描画';
-    var box=$('authPdfPreview'),cv=document.createElement('canvas');
-    box.hidden=false;cv.style.width='100%';cv.style.height='auto';box.appendChild(cv);
-    await renderPdfCanvas(page,cv,Math.max(280,box.clientWidth||340),window.devicePixelRatio||1);
-    if(!cv.width||!cv.height)throw new Error('canvas_empty');
-    pdfAuthLine('先頭ページ描画','合格');
-    $('authStatus').textContent='PDF試験合格。5項目の合格済み結果と合わせて6項目合格です。結果の文字だけを翠へ伝えてください。';
+    stage='表示枠の準備';
+    var root=$('authPdfPreview'),box=$('authPdfPages'),status=$('authPdfStatus');
+    root.hidden=false;controller=createPdfWindow(pdf,box,status,root);
+    await controller.ready;
+    pdfAuthLine(stage,'合格',pdf.numPages+'ページ');
+    async function waitFor(check){
+      for(var i=0;i<300;i++){if(check())return;await new Promise(function(r){setTimeout(r,50);});}
+      throw new Error('view_timeout');
+    }
+    var targets=[1,Math.ceil(pdf.numPages/2),pdf.numPages,1];
+    for(var n of targets){
+      stage='ページ '+n+' の表示・解放';
+      controller.go(n);
+      await waitFor(function(){return controller.readyPage(n)&&controller.count()<=3&&controller.peak()<=3;});
+      if(n>4&&controller.readyPage(1))throw new Error('retained_first_page');
+      if(n===1&&pdf.numPages>4&&controller.readyPage(pdf.numPages))throw new Error('retained_last_page');
+      pdfAuthLine(stage,'合格','描画保持 '+controller.count()+'枚以下');
+    }
+    stage='閉じた後の描画解放';
+    controller.dispose();
+    await waitFor(function(){return controller.count()===0;});
+    pdfAuthLine(stage,'合格','保持0枚・試験中最大 '+controller.peak()+'枚');
+    root.hidden=true;
+    $('authStatus').textContent='PDF表示負荷試験合格。最大保持枚数と結果の文字だけを翠へ伝えてください。';
   }catch(e){
     // Report only a fixed stage and numeric HTTP status / known safe condition.
     var detail='';
@@ -3958,6 +4090,7 @@ async function runPdfAuth(){
     pdfAuthLine(stage,'失敗',detail);
     $('authStatus').textContent='PDF試験は未完了。失敗した段階と表示されたHTTP番号だけを翠へ伝えてください。再実行は不要です。';
   }finally{
+    if(controller)controller.dispose();
     if(pdf){try{await pdf.destroy();}catch(e){/* cleanup only */}}
   }
 }
