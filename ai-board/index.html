@@ -1229,7 +1229,17 @@ main {
 .md .lv-head { font-size:17px; }
 #nowChips .chip, #logChips .chip, .mini-btn, .add-line button, .nav-btn, .file-link, .close-btn { min-height:44px; }
 .refresh-note { font-size:13px; color:var(--warn); margin:4px 0; }
-#chatArea { overflow-anchor:none; }
+/* Board only: the message list, not the whole document, scrolls. */
+html.board-active, html.board-active body { height:100%; overflow:hidden; overscroll-behavior:none; }
+.board-active .shell { height:100vh; height:var(--board-viewport-height,100dvh); min-height:0; overflow:hidden; }
+.board-active .topbar { position:relative; flex:0 0 auto; }
+.board-active main { flex:1 1 0; min-height:0; padding:0; overflow:hidden; }
+.board-active #view-chat.active { display:flex; flex-direction:column; height:100%; min-height:0; padding:0; overflow:hidden; }
+.board-active #chatSticky { position:relative; top:auto; flex:0 0 auto; margin:0; padding:12px 12px 8px; }
+.board-active #chatArea { flex:1 1 0; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; padding:0 12px 12px; overflow-anchor:auto; }
+.board-active #view-chat .chat-compose { position:relative; bottom:auto; left:auto; transform:none; width:100%; flex:0 0 auto; margin:0; max-height:48%; overflow-y:auto; }
+.board-active .bottom-nav { position:relative; bottom:auto; left:auto; transform:none; flex:0 0 auto; width:100%; }
+@media (max-height:420px) { .board-active #chatSticky { padding-top:4px; padding-bottom:4px; } }
 #nowPin button:disabled { cursor:default; opacity:.75; }
 .badge.b-req { background:#e6edf9; color:#214e87; }
 .badge.b-done { background:#e2f0e7; color:#285c40; }
@@ -1522,6 +1532,10 @@ var state = {
   tab: 'now',
   tabNavSeq: 0,
   chatReadSeq: 0,
+  chatLoading: false,
+  readsLoaded: false,
+  chatIntent: null,
+  chatLayoutAnchor: null,
   nowFilter: 'all',
   logFilter: 'giji',
   logQuery: '',
@@ -1864,9 +1878,12 @@ function switchTab(tab, refreshNow) {
   if(changed)state.tabNavSeq++;
   document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + tab); });
   document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
+  document.documentElement.classList.toggle('board-active',tab==='chat');
+  syncBoardViewport();
   if(changed)scrollTabTop();
+  if(tab!=='chat'){state.chatIntent=null;state.chatLayoutAnchor=null;}
   if (tab === 'news') loadNews();
-  if (tab === 'chat') loadChat();
+  if (tab === 'chat') loadChat(changed?'unread':undefined);
   if (tab === 'log') loadLog();
   if (tab === 'now') {
     if(refreshNow)loadNowData(refreshNow==='fresh');
@@ -2309,9 +2326,64 @@ function readIconsHtml(m) {
   });
   return h ? '<div class="reads">' + h + '</div>' : '';
 }
+function chatScrollBottom(area) {
+  area.scrollTop = Math.max(0, area.scrollHeight - area.clientHeight);
+}
+function chatPosition(area, placement) {
+  if (state.tab !== 'chat') return;
+  var target = placement === 'unread' ? area.querySelector('.unread-line') : null;
+  if (target) {
+    area.scrollTop += target.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    state.chatLayoutAnchor = { type: 'unread', node: target, lastTop:area.scrollTop };
+  } else {
+    chatScrollBottom(area);
+    state.chatLayoutAnchor = { type: 'bottom', lastTop:area.scrollTop };
+  }
+}
+function syncChatPosition() {
+  var area=$('chatArea'), anchor=state.chatLayoutAnchor;
+  if(!area || !anchor || state.tab!=='chat')return;
+  if(anchor.type==='bottom')chatScrollBottom(area);
+  else if(anchor.node && area.contains(anchor.node))area.scrollTop+=anchor.node.getBoundingClientRect().top-area.getBoundingClientRect().top;
+  anchor.lastTop=area.scrollTop;
+}
+function cancelChatJump() {
+  state.chatIntent=null;
+  state.chatLayoutAnchor=null;
+}
+function jumpChat(placement) {
+  if(state.chatLoading)state.chatIntent=placement;
+  chatPosition($('chatArea'),placement);
+}
+function getChatAnchor(area) {
+  var top=area.getBoundingClientRect().top;
+  var list=area.querySelectorAll('.msg');
+  for(var i=0;i<list.length;i++){
+    var rect=list[i].getBoundingClientRect();
+    if(rect.bottom>top)return {id:list[i].getAttribute('data-id'),offset:rect.top-top};
+  }
+  return null;
+}
+function restoreChatAnchor(area,anchor,previousTop) {
+  if(anchor){
+    var list=area.querySelectorAll('.msg');
+    for(var i=0;i<list.length;i++){
+      if(list[i].getAttribute('data-id')===anchor.id){
+        area.scrollTop+=list[i].getBoundingClientRect().top-area.getBoundingClientRect().top-anchor.offset;
+        return;
+      }
+    }
+  }
+  area.scrollTop=previousTop;
+}
 function renderChat(placement) {
   var area = $('chatArea');
   if (!area) return;
+  var visible=state.tab==='chat';
+  var previousTop=area.scrollTop;
+  var oldAnchor=visible&&!placement?getChatAnchor(area):null;
+  var followBottom=visible&&!placement&&state.chatLayoutAnchor&&state.chatLayoutAnchor.type==='bottom';
+  state.chatLayoutAnchor=null;
   document.querySelectorAll('#roomSwitch button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-room') === state.room); });
   document.querySelectorAll('#chatFilters .chip').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-cf') === state.chatFilter); });
   if (!getTok() && !state.msgs.length) { area.innerHTML = '<div class="empty">トークンを入れると会話が読めます</div>'; return; }
@@ -2319,7 +2391,7 @@ function renderChat(placement) {
     if (state.chatFilter === 'all') return true;
     return msgKind(m) === state.chatFilter;
   });
-  if (!list.length) { area.innerHTML = '<div class="empty">表示する会話はありません</div>'; updateChatBadge(); return; }
+  if (!list.length) { area.innerHTML = '<div class="empty">'+(state.chatLoading&&!state.loaded.chat?'読み込み中…':'表示する会話はありません')+'</div>'; updateChatBadge(); return; }
   var html = '', lastDate = '', unreadPlaced = false;
   var me = getSenderKey();
   var readAt = state.reads[me] || '';
@@ -2328,7 +2400,7 @@ function renderChat(placement) {
       lastDate = m.dateKey;
       html += '<div class="date-pill"><span>' + esc(m.dateKey.replace(/^\d{4}-/, '').replace('-', '月') + '日') + '</span></div>';
     }
-    if (!unreadPlaced && readAt && m.dt && m.dt > readAt && m.sender !== me) {
+    if (!unreadPlaced && state.readsLoaded && m.dt && (!readAt || m.dt > readAt) && m.sender !== me) {
       html += '<div class="unread-line">ここから未読</div>';
       unreadPlaced = true;
     }
@@ -2352,7 +2424,11 @@ function renderChat(placement) {
   area.innerHTML = html;
   hydrateMedia(area);
   updateChatBadge();
-  if (state.tab==='chat'&&placement==='bottom')window.scrollTo(0,document.body.scrollHeight);
+  if(visible){
+    if(placement==='unread'||placement==='bottom')chatPosition(area,placement);
+    else if(followBottom)chatPosition(area,'bottom');
+    else restoreChatAnchor(area,oldAnchor,previousTop);
+  }
 }
 function updateChatBadge() {
   var me = getSenderKey();
@@ -2365,28 +2441,50 @@ function updateChatBadge() {
 }
 function loadChat(placement) {
   var seq=++state.chatReadSeq,nav=state.tabNavSeq;
-  function paint(){if(seq===state.chatReadSeq)renderChat(nav===state.tabNavSeq?placement:undefined);}
-  paint();
-  if (!getTok()) return Promise.resolve();
+  state.chatLoading=!!getTok();
+  state.chatIntent=placement||null;
+  function paint(final){
+    if(seq!==state.chatReadSeq)return;
+    if(final)state.chatLoading=false;
+    var place=nav===state.tabNavSeq&&state.tab==='chat'?state.chatIntent:undefined;
+    if(!final&&place==='unread'&&state.chatLoading&&!state.readsLoaded){
+      var area=$('chatArea');
+      area.innerHTML='<div class="empty">読み込み中…</div>';
+      state.chatLayoutAnchor=null;
+    } else renderChat(place);
+    if(final){
+      if(place==='unread'&&!state.readsLoaded&&getTok())showToast('既読位置を確認できなかったため最新を表示します');
+      state.chatIntent=null;
+    }
+  }
+  paint(false);
+  if (!getTok()) { state.chatIntent=null;return Promise.resolve(); }
   return Promise.all([
     apiGetText('board.md').then(function (x) {
       if(seq!==state.chatReadSeq)return;
       state.boardText = x.text; state.boardSha = x.sha;
       state.msgs = parseMessages(x.text); state.msgs.forEach(function (m) { m.file = 'board.md'; });
       saveCache('aib2-board', x.text, x.sha);
-    }),
+      return true;
+    }).catch(function () {return false;}),
     apiGetText('talk.md').then(function (x) {
       if(seq!==state.chatReadSeq)return;
       state.talkText = x.text; state.talkSha = x.sha;
       state.talkMsgs = parseMessages(x.text); state.talkMsgs.forEach(function (m) { m.file = 'talk.md'; });
       saveCache('aib2-talk', x.text, x.sha);
-    }),
+      return true;
+    }).catch(function () {return false;}),
     apiGetText('reads.json').then(function (x) {
       if(seq!==state.chatReadSeq)return;
-      try { state.reads = Object.assign(state.reads, JSON.parse(x.text || '{}')); } catch (e) {}
+      try {
+        var reads=JSON.parse(x.text || '{}');
+        if(!reads||typeof reads!=='object'||Array.isArray(reads))throw new Error('reads');
+        state.reads=Object.assign({grokbot:'',muse:'',kosuke:''},reads);
+        state.readsLoaded=true;
+      } catch (e) {state.readsLoaded=false;}
       state.readsSha = x.sha;
-    }).catch(function () {})
-  ]).then(function () { if(seq===state.chatReadSeq)state.loaded.chat = true; paint(); }).catch(function () { paint(); });
+    }).catch(function () {if(seq===state.chatReadSeq)state.readsLoaded=false;})
+  ]).then(function (results) { if(seq===state.chatReadSeq&&results[0]&&results[1])state.loaded.chat = true; paint(true); }).catch(function () { paint(true); });
 }
 function postHeading(title) {
   var now = jstNow();
@@ -3496,6 +3594,12 @@ function syncBottomSpace() {
   if (nav) document.documentElement.style.setProperty('--tabbar-h', Math.ceil(nav.getBoundingClientRect().height) + 'px');
   if (composer) document.documentElement.style.setProperty('--composer-h', Math.ceil(composer.getBoundingClientRect().height) + 'px');
 }
+function syncBoardViewport() {
+  var root=document.documentElement, vv=window.visualViewport;
+  if(state.tab==='chat'&&vv&&Math.abs(vv.scale-1)<0.01&&vv.height>0)
+    root.style.setProperty('--board-viewport-height',Math.floor(vv.height)+'px');
+  else root.style.removeProperty('--board-viewport-height');
+}
 function watchBottomSpace() {
   syncBottomSpace();
   if (window.ResizeObserver) {
@@ -3504,7 +3608,11 @@ function watchBottomSpace() {
     var composer = document.querySelector('#view-chat .chat-compose');
     if (nav) ro.observe(nav);
     if (composer) ro.observe(composer);
+    var area=$('chatArea');
+    if(area){var chatRO=new ResizeObserver(syncChatPosition);chatRO.observe(area);}
   }
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',syncBoardViewport);
+  window.addEventListener('resize',syncBoardViewport);
   window.addEventListener('resize', syncBottomSpace);
   window.addEventListener('orientationchange', syncBottomSpace);
 }
@@ -3668,26 +3776,32 @@ function bindUi() {
     var msgEl = e.target.closest('.msg');
     if (msgEl) state.selectedMsg = msgEl.getAttribute('data-id');
   });
-  var pressTimer = null;
-  $('chatArea').addEventListener('touchstart', function (e) {
-    var msgEl = e.target.closest('.msg');
-    if (!msgEl) return;
-    pressTimer = setTimeout(function () { quoteMessage(msgEl.getAttribute('data-id')); }, 550);
-  }, { passive: true });
-  $('chatArea').addEventListener('touchend', function () { clearTimeout(pressTimer); });
-  $('chatArea').addEventListener('touchmove', function () { clearTimeout(pressTimer); });
+  // Touch/long press is normal selection or scrolling. Only explicit quote buttons insert text.
+  ['touchstart','pointerdown','wheel','keydown'].forEach(function(type){
+    $('chatArea').addEventListener(type,cancelChatJump,{passive:true});
+  });
+  $('chatArea').addEventListener('scroll',function(){
+    var anchor=state.chatLayoutAnchor;
+    if(anchor&&Math.abs($('chatArea').scrollTop-anchor.lastTop)>2)cancelChatJump();
+  },{passive:true});
+  $('chatArea').addEventListener('load',syncChatPosition,true);
+  $('chatArea').addEventListener('loadedmetadata',syncChatPosition,true);
 
   $('roomSwitch').addEventListener('click', function (e) {
     var b = e.target.closest('[data-room]'); if (!b) return;
     state.room = b.getAttribute('data-room');
     try { localStorage.setItem(DEST_KEY, state.room); } catch (err) {}
-    renderChat();
+    state.selectedMsg=null;
+    if(state.chatLoading)state.chatIntent='unread';
+    renderChat('unread');
   });
   $('chatFilters').addEventListener('click', function (e) {
     var b = e.target.closest('[data-cf]'); if (!b) return;
     state.chatFilter = b.getAttribute('data-cf');
     try { localStorage.setItem('aib-chat-filter', state.chatFilter); } catch (err) {}
-    renderChat();
+    state.selectedMsg=null;
+    if(state.chatLoading)state.chatIntent='unread';
+    renderChat('unread');
   });
   $('chatSend').addEventListener('click', function () { sendChat($('chatInput').value); });
   document.addEventListener('click', function (e) {
@@ -3702,7 +3816,7 @@ function bindUi() {
     else showToast('引用する投稿を先に押してください');
   });
   $('markReadBtn').addEventListener('click', markReads);
-  $('chatLatestBtn').addEventListener('click',function(){if(state.tab==='chat')window.scrollTo(0,document.body.scrollHeight);});
+  $('chatLatestBtn').addEventListener('click',function(){if(state.tab==='chat')jumpChat('bottom');});
 
   $('logSearch').addEventListener('input', function () { state.logQuery = $('logSearch').value; renderLog(); });
   $('logList').addEventListener('input', function (e) {
@@ -3920,7 +4034,7 @@ function bootData() {
   closeAllSheets();
   loadNowData(true);
   if (state.tab === 'news') loadNews();
-  if (state.tab === 'chat') loadChat();
+  if (state.tab === 'chat') loadChat('unread');
   if (state.tab === 'log') loadLog();
 }
 
