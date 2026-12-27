@@ -1222,6 +1222,14 @@ main {
 .memory-content { padding:12px; border-top:1px solid var(--line); }
 .memory-empty { color:var(--muted); font-size:13px; }
 .memory-legacy { border-color:#e0d5c7; }
+.md, .detail-txt, .c-title, .log-snip, .now-clear, .memory-content { font-size:16px; }
+.md .lv-title { font-size:18px; }
+.md .lv-head { font-size:17px; }
+#nowChips .chip, #logChips .chip, .mini-btn, .add-line button, .nav-btn, .file-link, .close-btn { min-height:44px; }
+.refresh-note { font-size:13px; color:var(--warn); margin:4px 0; }
+#nowPin button:disabled { cursor:default; opacity:.75; }
+.badge.b-req { background:#e6edf9; color:#214e87; }
+.badge.b-done { background:#e2f0e7; color:#285c40; }
 
 
 .demo-banner{border:1px solid #d8c59d;border-radius:10px;background:#fff9ed;margin-bottom:12px;padding:8px 10px;font-size:11px;color:#775022;}
@@ -1260,7 +1268,7 @@ main {
       <div id="nowPin" aria-live="polite"></div>
       <div class="chips" id="nowChips" aria-label="状況の絞り込み">
         <button class="chip active" data-nf="all">すべて</button>
-        <button class="chip" data-nf="check">要確認</button>
+        <button class="chip" data-nf="check">期限</button>
         <button class="chip" data-nf="active">進行中</button>
         <button class="chip" data-nf="routine">ルーティン</button>
       </div>
@@ -1530,7 +1538,8 @@ function resetFixtures() {
     'log/talklog-app.md':'# 会話ログ\n## '+today+' 結\nアプリの会話ログの見本です。'
   };
   files['log/giji-'+today.slice(0,7)+'.md']='# 議事ログ\n- '+today.replace(/-/g,'/')+' [決定] 4人｜架空の決定事項：確認待ちをまとめる。\n';
-  files['log/giji-2026-11.md']='# 議事ログ（見本）\n';
+  var prev=previousMonth(today.slice(0,7));
+  files['log/giji-'+prev+'.md']='# 議事ログ（見本）\n- '+(prev+'/15').replace(/-/g,'/')+' [共有] 栞｜架空の前月記録：見本の過去ログ。\n';
   var members={sui:'翠',azusa:'梓',yui:'結',shiori:'栞',kosuke:'幸輔'};
   Object.keys(members).forEach(function(k){
     var name=members[k], ai=k!=='kosuke', labels=ai?['人となり・個性','役割・担当','環境・能力・制約','連携・連絡','経験・学び・考え方','記憶・引き継ぎ','専用カード','関連議事録']:['人となり・好み','伝え方・接し方','判断軸・仕事の進め方','生活・活動・環境','承認・権限','関連カード','関連議事録'];
@@ -1618,6 +1627,9 @@ var state = {
   giji: [],
   gijiPrev: [],
   gijiPrevOpen: false,
+  gijiPrevStatus: 'loading',
+  gijiPrevMonth: '',
+  logReadSeq: 0,
   talklogs: { board: [], app: [] },
   doneFilter: 'all',
   doneLimit: 10,
@@ -1876,7 +1888,11 @@ function renderMd(raw) {
       while(j<lines.length&&!/^\s*◀\s*$/.test(lines[j])){inner.push(lines[j]);j++;}
       out.push('<details class="fold"><summary>'+mdInline(m[1])+'</summary><div class="fold-in">'+renderMd(inner.join('\n'))+'</div></details>');i=j;continue;
     }
-    if(m=line.match(/^◆◆\s?(.*)$/))out.push('<div class="lv-title">'+mdInline(m[1])+'</div>');
+    if(m=line.match(/^ {0,3}(#{1,6})[ 	]+(.+?)[ 	]*$/)){
+      var lev=m[1].length, heading=m[2].replace(/[ 	]+#+[ 	]*$/,'');
+      out.push('<div role="heading" aria-level="'+lev+'" class="'+(lev===1?'lv-title':lev===2?'lv-head':'lv-mid')+'">'+mdInline(heading)+'</div>');
+    }
+    else if(m=line.match(/^◆◆\s?(.*)$/))out.push('<div class="lv-title">'+mdInline(m[1])+'</div>');
     else if(m=line.match(/^◆\s?(.*)$/))out.push('<div class="lv-head">'+mdInline(m[1])+'</div>');
     else if(m=line.match(/^◇\s?(.*)$/))out.push('<div class="lv-mid">'+mdInline(m[1])+'</div>');
     else if(m=line.match(/^>>\s?(.*)$/))out.push('<div class="lv-note">'+mdInline(m[1])+'</div>');
@@ -1899,7 +1915,7 @@ function closeAllSheets() {
 function openSheet(id) {
   closeAllSheets();
   var el = $(id);
-  if (el) el.classList.add('open');
+  if (el) {el.classList.add('open');var body=el.querySelector('.sheet-body');if(body)body.scrollTop=0;}
 }
 function openDetail(title, html) {
   $('detailTitle').textContent = title || '詳細';
@@ -1915,6 +1931,7 @@ function setBadge(id, n) {
   el.textContent = String(n);
 }
 function switchTab(tab) {
+  var changed=state.tab!==tab;
   state.tab = tab;
   document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + tab); });
   document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
@@ -1922,6 +1939,7 @@ function switchTab(tab) {
   if (tab === 'chat') loadChat();
   if (tab === 'log') loadLog();
   if (tab === 'now') renderNow();
+  if(changed&&tab!=='chat') window.scrollTo(0,0);
 }
 function showAuthIfNeeded() {
   if (getTok()) return false;
@@ -2000,7 +2018,7 @@ function peopleHtml(raw) {
     : '<span class="dot ' + o.dot.cls + '">' + esc(o.dot.label) + '</span>';
   return '<span class="people">' + dot + esc(o.label) + '</span>';
 }
-function listCard(kind, it) {
+function listCard(kind, it, readOnly) {
   var paused = (it.status === '一時中断');
   var due = itemDue(it);
   var badge = kind === 'ryosho' ? '確認待ち' : (kind === 'gidai' ? '議題' : (kind === 'horyu' ? (paused ? '一時中断' : '保留') : (kind === 'routine' ? 'ルーティン' : '依頼')));
@@ -2013,7 +2031,7 @@ function listCard(kind, it) {
   else if (due) dueText = (dueLevel === 'late' ? '期限超過・' : (dueLevel === 'near' ? '期限間近・' : '')) + due;
   else if (kind === 'gidai' || kind === 'horyu') dueText = '期限：未設定';
   var owner = it.owner || WHO[it.by] || '';
-  return '<button type="button" class="card" data-list="' + esc(kind) + '" data-id="' + esc(it.id) + '">'
+  return '<button type="button" class="card" data-list="' + esc(kind) + '" data-id="' + esc(it.id) + '"'+(readOnly?' disabled':'')+'>'
     + '<div class="c-row1"><span class="badge ' + badgeCls + '">' + esc(badge) + '</span><span class="due' + (dueLevel ? ' due-' + dueLevel : '') + '">' + esc(dueText) + '</span></div>'
     + '<div class="c-title">' + esc(itemTitle(it)) + '</div>'
     + (nextText ? '<div class="next-line">' + esc(nextLabel) + '：' + esc(nextText) + '</div>' : '')
@@ -2048,14 +2066,17 @@ function nowWarning(message, reload) {
   return '<div class="now-unknown" role="status">'+esc(message)+(reload?'<div><button type="button" class="mini-btn" data-now-retry>再読み込み</button></div>':'')+'</div>';
 }
 function pinHtml() {
-  if (state.listsStatus !== 'ready') {
+  var updating=state.listsStatus==='refreshing';
+  if (state.listsStatus !== 'ready'&&!updating) {
     return nowWarning(state.listsStatus === 'error' ? '確認待ちを取得できませんでした。件数は未確認です。' : '確認待ちを読み込んでいます…',state.listsStatus==='error');
   }
   var ry = activeItems('ryosho');
   var h = '<div class="pin-box'+(!ry.length?' pin-clear':'')+'" id="ryoshoPin"><div class="pin-head"><h2>幸輔さん確認待ち</h2><span class="cnt">' + ry.length + '件</span></div>';
-  if (!ry.length) h += '<div class="now-clear">今、幸輔さんが確認することはありません</div>';
-  else h += '<div class="card-list">' + ry.map(function (it) { return listCard('ryosho', it); }).join('') + '</div>';
-  h += '<div class="add-line"><input id="ryoshoAddInput" placeholder="＋ 確認待ちを追加" aria-label="確認待ちを追加"><button type="button" id="ryoshoAddBtn">追加</button></div></div>';
+  if(updating)h+='<div class="refresh-note" role="status">更新中・件数は前回取得時点のものです</div>';
+  if (!ry.length) h += updating?'<div class="refresh-note">最新の確認待ちを確認しています</div>':'<div class="now-clear">今、幸輔さんが確認することはありません</div>';
+  else h += '<div class="card-list">' + ry.map(function (it) { return listCard('ryosho', it, updating); }).join('') + '</div>';
+  var disabled=updating?' disabled':'';
+  h += '<div class="add-line"><input id="ryoshoAddInput" placeholder="＋ 確認待ちを追加" aria-label="確認待ちを追加"'+disabled+'><button type="button" id="ryoshoAddBtn"'+disabled+'>追加</button></div></div>';
   return h;
 }
 function renderAlert(show) {
@@ -2086,8 +2107,8 @@ function renderNow() {
   var oldInput=$('ryoshoAddInput'), oldVal=oldInput?oldInput.value:'';
   var pinNext=pinHtml();
   if(pin._rendered!==pinNext||!pin.firstElementChild){pin.innerHTML=pinNext;pin._rendered=pinNext;if($('ryoshoAddInput'))$('ryoshoAddInput').value=oldVal;}
-  setBadge('nowBadge',state.listsStatus==='ready'?activeItems('ryosho').length:'!');
-  var f=state.nowFilter, cards=[], warnings='', seen={};
+  setBadge('nowBadge',state.listsStatus==='ready'?activeItems('ryosho').length:state.listsStatus==='refreshing'?'…':'!');
+  var f=state.nowFilter, cards=[], warnings=f==='check'?'<div class="group-lab">期限が3日以内・超過の項目</div>':'', seen={};
   if(state.reqsStatus==='error'||state.reqsStatus==='partial') warnings+=nowWarning('依頼の取得が不完全です。失敗・保留の有無は未確認です。',true);
   else if(state.reqsStatus==='loading') warnings+=nowWarning('依頼を読み込んでいます…',false);
   renderAlert(true);
@@ -2108,7 +2129,7 @@ function renderNow() {
     else {addList('gidai',activeItems('gidai'));addList('horyu',activeItems('horyu').filter(function(it){return f!=='active'||it.status!=='一時中断';}));if(f==='all')addList('routine',activeItems('routine').filter(dueCheck));}
   }
   if(f!=='routine'&&f!=='check') addReq(state.reqs.filter(isOpenReq));
-  if(!cards.length&&state.listsStatus==='ready'&&(f==='routine'||state.reqsStatus==='ready')) cards.push('<div class="empty">'+(f==='check'?'期限が近い項目はありません':'表示する項目はありません')+'</div>');
+  if(!cards.length&&state.listsStatus==='ready'&&(f==='routine'||state.reqsStatus==='ready')) cards.push('<div class="empty">'+(f==='check'?'期限が3日以内または超過の項目はありません':'表示する項目はありません')+'</div>');
   list.innerHTML=warnings+cards.join('');
 }
 function findListItem(kind, id) {
@@ -2202,7 +2223,8 @@ function openReqDetail(id) {
 function loadNowData() {
   if (!getTok()) {renderNow();return Promise.resolve();}
   var seq=++state.listsReadSeq;
-  state.listsStatus='loading'; state.lists=null;
+  if(state.lists&&(state.listsStatus==='ready'||state.listsStatus==='refreshing'))state.listsStatus='refreshing';
+  else {state.listsStatus='loading';state.lists=null;}
   var lists=apiGetText('lists.json').then(function(x){
     var o=JSON.parse(x.text);
     if(!o||typeof o!=='object'||!['irai','gidai','ryosho','horyu','routine'].every(function(k){return Array.isArray(o[k])&&o[k].every(function(it){return it&&typeof it==='object'&&typeof it.id==='string'&&it.id.length>0;});})) throw new Error('invalid lists');
@@ -2783,29 +2805,31 @@ function renderLog() {
   if (q) {
     info.style.display = '';
     info.textContent = '「' + q + '」で全種別を検索しています';
-    var rows = [];
+    var rows = [], seen = new Set();
+    function unique(key){if(seen.has(key))return false;seen.add(key);return true;}
+    function docKey(url){var p=privateBoardPath(url);return 'doc:'+(p||url);}
     state.giji.concat(state.gijiPrev).forEach(function (e, i) {
       var blob = [e.date, e.iso, e.type, e.who, e.text, e.time].join(' ');
-      if (hayHas(blob, q)) rows.push(logRow('giji', e.type, e.type === '決定' ? 'b-decision' : 'b-pause', e.date + (e.time ? ' ' + e.time : ''), e.who, e.text.slice(0, 80), 'data-giji="' + i + '" data-src="all"', e.type === '決定'));
+      if (hayHas(blob, q)&&unique('giji:'+JSON.stringify([e.iso,e.time,e.type,e.who,e.text]))) rows.push(logRow('giji', e.type, e.type === '決定' ? 'b-decision' : 'b-pause', e.date + (e.time ? ' ' + e.time : ''), e.who, e.text.slice(0, 80), 'data-giji="' + i + '" data-src="all"', e.type === '決定'));
     });
     state.talklogs.board.concat(state.talklogs.app).forEach(function (e, i) {
-      if (hayHas([e.date, e.iso, e.who, e.body, e.title].join(' '), q)) rows.push(logRow('talk', '会話', 'b-talk', e.date, e.who, String(e.body || '').replace(/\n/g, ' ').slice(0, 80), 'data-talk-search="' + i + '"'));
+      if (hayHas([e.date, e.iso, e.who, e.body, e.title].join(' '), q)&&unique('talk:'+JSON.stringify([e.iso,e.title,e.who,e.body]))) rows.push(logRow('talk', '会話', 'b-talk', e.date, e.who, String(e.body || '').replace(/\n/g, ' ').slice(0, 80), 'data-talk-search="' + i + '"'));
     });
     doneReqs().forEach(function (r) {
-      if (hayHas([r.title, r.body, r.created_at, r.updated_at, r.status].join(' '), q)) rows.push(logRow('done', reqStatusName(r.status), 'b-done', String(r.updated_at || r.created_at || '').slice(0, 10), reqToName(r), r.title || '', 'data-req="' + esc(r.id) + '"'));
+      if (hayHas([r.title, r.body, r.created_at, r.updated_at, r.status].join(' '), q)&&unique('req:'+r.id)) rows.push(logRow('done', reqStatusName(r.status), 'b-done', String(r.updated_at || r.created_at || '').slice(0, 10), reqToName(r), r.title || '', 'data-req="' + esc(r.id) + '"'));
     });
     var sf = parseShareFiles(state.share || '');
     sf.groups.forEach(function (g) {
       g.items.forEach(function (it) {
-        if (hayHas(g.title + ' ' + it.title + ' ' + it.url, q)) rows.push('<button type="button" class="file-link" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</button>');
+        if (hayHas(g.title + ' ' + it.title + ' ' + it.url, q)&&unique(docKey(it.url))) rows.push('<button type="button" class="file-link" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</button>');
       });
     });
     document.querySelectorAll('#memberMemoryChips [data-memory]').forEach(function (b) {
       var path = b.getAttribute('data-memory'), label = b.textContent.trim();
-      if (hayHas(label + ' ' + path, q)) rows.push('<button type="button" class="file-link" data-card="' + esc(path) + '">' + esc(label) + '</button>');
+      if (hayHas(label + ' ' + path, q)&&unique('doc:'+path)) rows.push('<button type="button" class="file-link" data-card="' + esc(path) + '">' + esc(label) + '</button>');
     });
     cardPaths(state.share || '').forEach(function (p) {
-      if (hayHas(p, q)) rows.push('<button type="button" class="file-link" data-card="' + esc(p) + '">' + esc(p) + '</button>');
+      if (hayHas(p, q)&&unique('doc:'+p)) rows.push('<button type="button" class="file-link" data-card="' + esc(p) + '">' + esc(p) + '</button>');
     });
     box.innerHTML = rows.length ? rows.join('') : '<div class="empty">見つかりませんでした</div>';
     return;
@@ -2820,6 +2844,11 @@ function renderLog() {
     }).join('');
     h += '<div class="prev-month"><button type="button" class="mini-btn" id="prevMonthBtn">' + (state.gijiPrevOpen ? '前月分を閉じる' : '前月分を開く') + '</button></div>';
     if (state.gijiPrevOpen) {
+      if(state.gijiPrevStatus==='loading')h+='<div class="empty" role="status">前月分を読み込んでいます…</div>';
+      else if(state.gijiPrevStatus==='missing')h+='<div class="empty">前月分（'+esc(state.gijiPrevMonth)+'）の議事ログはありません</div>';
+      else if(state.gijiPrevStatus==='error')h+='<div class="empty" role="status">前月分を取得できませんでした。<button type="button" class="mini-btn" id="prevMonthRetry">再読み込み</button></div>';
+      else if(!state.gijiPrev.length)h+='<div class="empty">前月分（'+esc(state.gijiPrevMonth)+'）に表示できる議事ログはありません</div>';
+      else h+='<div class="group-lab">'+esc(state.gijiPrevMonth)+' の議事ログ（'+state.gijiPrev.length+'件）</div>';
       h += state.gijiPrev.map(function (e, i) {
         return logRow('giji', e.type, e.type === '決定' ? 'b-decision' : 'b-pause', e.date, e.who, e.text.slice(0, 70), 'data-giji="' + i + '" data-src="prev"', e.type === '決定');
       }).join('');
@@ -3000,15 +3029,20 @@ function saveNewBook() {
     }).catch(function () { err.textContent = '保存できませんでした。'; });
   });
 }
+function previousMonth(ym) {
+  var y=Number(ym.slice(0,4)), m=Number(ym.slice(5,7));
+  return new Date(Date.UTC(y,m-2,1)).toISOString().slice(0,7);
+}
 function loadLog() {
   if (!getTok()) { renderLog(); return; }
-  renderLog();
   var n = jstNow();
   var ym = n.ymd.slice(0, 7);
-  var prev = ym === '2026-12' ? '2026-11' : '';
+  var prev = previousMonth(ym), seq=++state.logReadSeq;
+  state.gijiPrevMonth=prev;state.gijiPrevStatus='loading';state.gijiPrev=[];
+  renderLog();
   Promise.all([
-    apiGetText('log/giji-' + ym + '.md').then(function (x) { state.giji = parseGiji(x.text); }).catch(function () { state.giji = []; }),
-    apiGetText('log/giji-2026-11.md').then(function (x) { state.gijiPrev = parseGiji(x.text); }).catch(function () { state.gijiPrev = []; }),
+    apiGetText('log/giji-' + ym + '.md').then(function (x) { if(seq===state.logReadSeq)state.giji = parseGiji(x.text); }).catch(function () { if(seq===state.logReadSeq)state.giji = []; }),
+    apiGetText('log/giji-' + prev + '.md').then(function (x) { if(seq===state.logReadSeq){state.gijiPrev = parseGiji(x.text);state.gijiPrevStatus='ready';} }).catch(function (e) { if(seq===state.logReadSeq){state.gijiPrev=[];state.gijiPrevStatus=e&&e.code===404?'missing':'error';} }),
     apiGetText('log/talklog-board.md').then(function (x) { state.talklogs.board = parseTalklog(x.text); }).catch(function () {}),
     apiGetText('log/talklog-app.md').then(function (x) { state.talklogs.app = parseTalklog(x.text); }).catch(function () {}),
     apiGetText('share.md').then(function (x) { state.share = x.text; state.shareSha = x.sha; }).catch(function () { state.share = ''; }),
@@ -3430,7 +3464,8 @@ function bindUi() {
     if (e.target.id === 'authInlineBtn') { openSheet('authOverlay'); return; }
     if (e.target.id === 'ryoshoAddBtn') { addRyosho(); return; }
     if (e.target.id === 'gijiAddBtn') { openSheet('gijiOverlay'); return; }
-    if (e.target.id === 'prevMonthBtn') { state.gijiPrevOpen = !state.gijiPrevOpen; renderLog(); return; }
+    if (e.target.id === 'prevMonthBtn') { state.gijiPrevOpen = !state.gijiPrevOpen; renderLog(); if(state.gijiPrevOpen)$('prevMonthBtn').scrollIntoView({block:'center'}); return; }
+    if (e.target.id === 'prevMonthRetry') { loadLog(); return; }
     if (e.target.id === 'doneMore') { state.doneLimit += 10; renderLog(); return; }
     var df = e.target.closest('[data-df]');
     if (df) { state.doneFilter = df.getAttribute('data-df'); state.doneLimit = 10; renderLog(); return; }
