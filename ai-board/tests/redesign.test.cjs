@@ -6,7 +6,7 @@ const make=(name)=>{
   const src=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
   const idx=src.lastIndexOf('setupSheets();\n');
   assert(idx>=0);
-  const code=src.slice(0,idx)+"\nglobalThis.TEST={state,renderMd,renderShareMd,privateBoardPath,boardLinkHtml,mdTableAt,renderMemory,deadlineLevel,meetingItems,renderNow,pinHtml,loadNowData,loadRequests,setMode:typeof resetFixtures==='function'?function(m){sampleMode=m;resetFixtures();}:null};\n})();";
+  const code=src.slice(0,idx)+"\nglobalThis.TEST={state,renderMd,renderShareMd,privateBoardPath,boardLinkHtml,mdTableAt,renderMemory,deadlineLevel,meetingItems,renderNow,pinHtml,loadNowData,loadRequests,previousMonth,renderLog,parseGiji,loadLog,setMode:typeof resetFixtures==='function'?function(m){sampleMode=m;resetFixtures();}:null};\n})();";
   const elements={};
   class El {
     constructor(){this.style={};this.textContent='';this.hidden=false;this.value='';this.classList={toggle(){},add(){},remove(){}};this.firstElementChild={};this._html='';}
@@ -34,6 +34,9 @@ for(const n of ['candidate','preview'].filter(n=>fs.existsSync(files[n]))){
   yes(out.includes('| 1 | 2 | 3 |')); yes(out.includes('説明'));
   out=t.renderMd('▶ 中身\n| A | B |\n| --- | --- |\n| 1 | 2 |\n◀');
   yes(out.includes('<details'));yes(out.includes('<table'));
+  out=t.renderMd('# 会議ログの見本\n## 以前の記録\n### **小見出し** ###\n#hashtag\n# <script>x</script>');
+  yes(out.includes('aria-level="1"'));yes(out.includes('aria-level="2"'));yes(out.includes('aria-level="3"'));yes(out.includes('<strong>小見出し</strong>'));yes(out.includes('#hashtag'));no(out.includes('# 会議ログ'));no(out.includes('<script>'));
+  eq(t.previousMonth('2027-01'),'2026-12');eq(t.previousMonth('2026-12'),'2026-11');eq(t.previousMonth('2026-03'),'2026-02');
   out=t.renderMd('<img src=x onerror=alert(1)> §0§ [x](javascript:alert(1))');
   no(out.includes('<img'));yes(out.includes('&lt;img'));yes(out.includes('§0§'));no(out.includes('href="javascript:'));
   out=t.renderMd('[資料](https://github.com/pokoden/ai-board/blob/main/log/minutes/demo.md)');
@@ -54,6 +57,20 @@ for(const n of ['candidate','preview'].filter(n=>fs.existsSync(files[n]))){
   out=t.renderShareMd('表\n| A | B |\n| --- | --- |\n| 1 | 2 |');
   yes(out.includes('<table class="mdtable">'));
   if(t.setMode){
+    t.setMode('pending');await t.loadNowData();
+    const refreshing=t.loadNowData();
+    eq(t.state.listsStatus,'refreshing');yes(t.pinHtml().includes('前回取得時点'));yes(t.pinHtml().includes('スマホ表示の見本を確認する'));yes(t.pinHtml().includes('disabled'));await refreshing;
+    t.setMode('zero');await t.loadNowData();
+    const zeroRefresh=t.loadNowData();no(t.pinHtml().includes('今、幸輔さんが確認することはありません'));await zeroRefresh;
+    t.setMode('pending');t.loadLog();await new Promise(resolve=>setTimeout(resolve,10));
+    eq(t.state.gijiPrevStatus,'ready');yes(t.state.gijiPrev.some(e=>e.text.includes('架空の前月記録')));
+    t.state.gijiPrevOpen=true;t.renderLog();yes(el.logList.innerHTML.includes('架空の前月記録'));
+    t.state.gijiPrevStatus='error';t.state.gijiPrev=[];t.renderLog();yes(el.logList.innerHTML.includes('前月分を取得できませんでした'));
+    t.state.gijiPrevStatus='missing';t.renderLog();yes(el.logList.innerHTML.includes('議事ログはありません'));
+    t.state.gijiPrevStatus='ready';t.renderLog();yes(el.logList.innerHTML.includes('表示できる議事ログはありません'));
+    t.state.giji=t.parseGiji('- 2026/12/27 [決定] 翠｜重複テスト');
+    t.state.gijiPrev=t.state.giji.slice();t.state.logQuery='重複テスト';t.renderLog();eq((el.logList.innerHTML.match(/data-giji=/g)||[]).length,1);
+    t.state.logQuery='';
     for(const m of ['pending','zero','error','partial','request-error']){
       t.setMode(m);await t.loadNowData();
       eq(t.state.listsStatus,m==='error'?'error':'ready',m+' lists');
