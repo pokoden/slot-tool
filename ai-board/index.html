@@ -1225,6 +1225,7 @@ main {
 .md .lv-head { font-size:17px; }
 #nowChips .chip, #logChips .chip, .mini-btn, .add-line button, .nav-btn, .file-link, .close-btn { min-height:44px; }
 .refresh-note { font-size:13px; color:var(--warn); margin:4px 0; }
+#chatArea { overflow-anchor:none; }
 #nowPin button:disabled { cursor:default; opacity:.75; }
 .badge.b-req { background:#e6edf9; color:#214e87; }
 .badge.b-done { background:#e2f0e7; color:#285c40; }
@@ -1255,7 +1256,7 @@ main {
       </div>
       <div class="acc alert-acc" id="reqAlertAcc" hidden>
         <button class="acc-btn" id="reqAlertBtn" type="button">
-          <span id="reqAlertTitle">要確認の依頼：失敗・保留（0件）</span>
+          <span id="reqAlertTitle">チームの依頼：失敗・保留</span>
           <span class="acc-arrow" id="reqAlertArrow">▼ 開く</span>
         </button>
         <div class="acc-body" id="reqAlertBody" hidden></div>
@@ -1287,6 +1288,7 @@ main {
           <input type="file" id="chatFiles" multiple hidden>
           <button type="button" class="mini-btn" id="quoteBtn">引用</button>
           <button type="button" class="mini-btn" id="markReadBtn">ここまで既読</button>
+          <button type="button" class="mini-btn" id="chatLatestBtn">最新へ</button>
         </div>
         <div class="attach-strip" id="attachStrip" hidden></div>
         <div class="compose-row">
@@ -1514,6 +1516,8 @@ var WHO_META = {
 };
 var state = {
   tab: 'now',
+  tabNavSeq: 0,
+  chatReadSeq: 0,
   nowFilter: 'all',
   logFilter: 'giji',
   logQuery: '',
@@ -1843,16 +1847,25 @@ function setBadge(id, n) {
   el.hidden = false;
   el.textContent = String(n);
 }
-function switchTab(tab) {
+function scrollTabTop() {
+  window.scrollTo(0,0);
+  if(document.documentElement)document.documentElement.scrollTop=0;
+  if(document.body)document.body.scrollTop=0;
+}
+function switchTab(tab, refreshNow) {
   var changed=state.tab!==tab;
   state.tab = tab;
+  if(changed)state.tabNavSeq++;
   document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + tab); });
   document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
+  if(changed)scrollTabTop();
   if (tab === 'news') loadNews();
   if (tab === 'chat') loadChat();
   if (tab === 'log') loadLog();
-  if (tab === 'now') renderNow();
-  if(changed&&tab!=='chat') window.scrollTo(0,0);
+  if (tab === 'now') {
+    if(refreshNow)loadNowData(refreshNow==='fresh');
+    else renderNow();
+  }
 }
 function showAuthIfNeeded() {
   if (getTok()) return false;
@@ -1984,8 +1997,8 @@ function pinHtml() {
     return nowWarning(state.listsStatus === 'error' ? '確認待ちを取得できませんでした。件数は未確認です。' : '確認待ちを読み込んでいます…',state.listsStatus==='error');
   }
   var ry = activeItems('ryosho');
-  var h = '<div class="pin-box'+(!ry.length?' pin-clear':'')+'" id="ryoshoPin"><div class="pin-head"><h2>幸輔さん確認待ち</h2><span class="cnt">' + ry.length + '件</span></div>';
-  if(updating)h+='<div class="refresh-note" role="status">更新中・件数は前回取得時点のものです</div>';
+  var h = '<div class="pin-box'+(!ry.length&&!updating?' pin-clear':'')+'" id="ryoshoPin"><div class="pin-head"><h2>幸輔さん確認待ち</h2><span class="cnt">' + (updating?(ry.length?'前回 '+ry.length+'件':'確認中'):ry.length+'件') + '</span></div>';
+  if(updating)h+='<div class="refresh-note" role="status">'+(ry.length?'更新中・件数は前回取得時点のものです':'最新の件数を確認中です')+'</div>';
   if (!ry.length) h += updating?'<div class="refresh-note">最新の確認待ちを確認しています</div>':'<div class="now-clear">今、幸輔さんが確認することはありません</div>';
   else h += '<div class="card-list">' + ry.map(function (it) { return listCard('ryosho', it, updating); }).join('') + '</div>';
   var disabled=updating?' disabled':'';
@@ -1998,16 +2011,18 @@ function renderAlert(show) {
   if (!show || !items.length) {
     acc.hidden = true;
     acc.style.display = 'none';
+    acc.classList.toggle('open',false);state.alertOpen=false;
+    $('reqAlertBody').hidden=true;$('reqAlertBody').innerHTML='';
     return;
   }
   acc.hidden = false;
   acc.style.display = '';
-  $('reqAlertTitle').textContent = '要確認の依頼：失敗・保留（' + items.length + '件）';
+  $('reqAlertTitle').textContent = 'チームの依頼：失敗・保留（' + items.length + '件）';
   $('reqAlertArrow').textContent = state.alertOpen ? '▲ 閉じる' : '▼ 開く';
   acc.classList.toggle('open', !!state.alertOpen);
   var body = $('reqAlertBody');
   body.hidden = !state.alertOpen;
-  body.innerHTML = items.map(function (r) { return reqCard(r, true); }).join('');
+  body.innerHTML = '<div class="note-soft">幸輔さんの確認待ちとは別の、チームの依頼状況です。</div>'+items.map(function (r) { return reqCard(r, true); }).join('');
 }
 
 function renderNow() {
@@ -2057,7 +2072,9 @@ function listsOp(mut, msg, tries) {
   }, function (e) { if (e.code === 404) return { o: {}, sha: null }; throw e; }).then(function (x) {
     var o = normLists(x.o);
     mut(o);
-    return apiPut('lists.json', JSON.stringify(o, null, 2) + '\n', x.sha, msg).then(function () {
+    return apiPut('lists.json', JSON.stringify(o, null, 2) + '\n', x.sha, msg).then(function (result) {
+      ++state.listsReadSeq;
+      state.listsSha=result&&result.content?result.content.sha:null;
       state.lists = o;
       state.listsStatus = 'ready';
     });
@@ -2133,17 +2150,17 @@ function openReqDetail(id) {
   openDetail(r.title || '依頼', html);
 }
 
-function loadNowData() {
+function loadNowData(fresh) {
   if (!getTok()) {renderNow();return Promise.resolve();}
   var seq=++state.listsReadSeq;
-  if(state.lists&&(state.listsStatus==='ready'||state.listsStatus==='refreshing'))state.listsStatus='refreshing';
+  if(!fresh&&state.lists&&(state.listsStatus==='ready'||state.listsStatus==='refreshing'))state.listsStatus='refreshing';
   else {state.listsStatus='loading';state.lists=null;}
   var lists=apiGetText('lists.json').then(function(x){
     var o=JSON.parse(x.text);
     if(!o||typeof o!=='object'||!['irai','gidai','ryosho','horyu','routine'].every(function(k){return Array.isArray(o[k])&&o[k].every(function(it){return it&&typeof it==='object'&&typeof it.id==='string'&&it.id.length>0;});})) throw new Error('invalid lists');
     if(seq===state.listsReadSeq){state.lists=normLists(o);state.listsSha=x.sha;state.listsStatus='ready';renderNow();}
   }).catch(function(){if(seq===state.listsReadSeq){state.lists=null;state.listsStatus='error';renderNow();}});
-  var req=loadRequests().then(function(){renderNow();});
+  var req=loadRequests();
   renderNow();
   return Promise.all([lists,req]);
 }
@@ -2166,7 +2183,8 @@ function loadRequests() {
     state.reqs=items.filter(Boolean);
     state.reqsStatus=state.reqs.length===items.length?'ready':'partial';
     state.reqsLoaded=state.reqsStatus==='ready';
-  }).catch(function(){if(seq===state.reqReadSeq){state.reqs=[];state.reqsStatus='error';state.reqsLoaded=false;}});
+    if(state.tab==='now')renderNow();
+  }).catch(function(){if(seq===state.reqReadSeq){state.reqs=[];state.reqsStatus='error';state.reqsLoaded=false;if(state.tab==='now')renderNow();}});
 }
 function splitSections(md, level) {
   var re = level === 3 ? /^### /m : /^## /m;
@@ -2285,7 +2303,7 @@ function readIconsHtml(m) {
   });
   return h ? '<div class="reads">' + h + '</div>' : '';
 }
-function renderChat() {
+function renderChat(placement) {
   var area = $('chatArea');
   if (!area) return;
   document.querySelectorAll('#roomSwitch button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-room') === state.room); });
@@ -2328,7 +2346,7 @@ function renderChat() {
   area.innerHTML = html;
   hydrateMedia(area);
   updateChatBadge();
-  if (state.tab === "chat") window.scrollTo(0, document.body.scrollHeight);
+  if (state.tab==='chat'&&placement==='bottom')window.scrollTo(0,document.body.scrollHeight);
 }
 function updateChatBadge() {
   var me = getSenderKey();
@@ -2339,25 +2357,30 @@ function updateChatBadge() {
   });
   setBadge('chatBadge', n);
 }
-function loadChat() {
-  renderChat();
-  if (!getTok()) return;
-  Promise.all([
+function loadChat(placement) {
+  var seq=++state.chatReadSeq,nav=state.tabNavSeq;
+  function paint(){if(seq===state.chatReadSeq)renderChat(nav===state.tabNavSeq?placement:undefined);}
+  paint();
+  if (!getTok()) return Promise.resolve();
+  return Promise.all([
     apiGetText('board.md').then(function (x) {
+      if(seq!==state.chatReadSeq)return;
       state.boardText = x.text; state.boardSha = x.sha;
       state.msgs = parseMessages(x.text); state.msgs.forEach(function (m) { m.file = 'board.md'; });
       saveCache('aib2-board', x.text, x.sha);
     }),
     apiGetText('talk.md').then(function (x) {
+      if(seq!==state.chatReadSeq)return;
       state.talkText = x.text; state.talkSha = x.sha;
       state.talkMsgs = parseMessages(x.text); state.talkMsgs.forEach(function (m) { m.file = 'talk.md'; });
       saveCache('aib2-talk', x.text, x.sha);
     }),
     apiGetText('reads.json').then(function (x) {
+      if(seq!==state.chatReadSeq)return;
       try { state.reads = Object.assign(state.reads, JSON.parse(x.text || '{}')); } catch (e) {}
       state.readsSha = x.sha;
     }).catch(function () {})
-  ]).then(function () { state.loaded.chat = true; renderChat(); }).catch(function () { renderChat(); });
+  ]).then(function () { if(seq===state.chatReadSeq)state.loaded.chat = true; paint(); }).catch(function () { paint(); });
 }
 function postHeading(title) {
   var now = jstNow();
@@ -2407,12 +2430,13 @@ function sendChat(text, retryMsg) {
   var title = retryMsg ? retryMsg.title : ((atts.length && !typed) ? '添付' : ((typed || body).split('\n')[0].slice(0, 24) || '投稿'));
   var heading = retryMsg ? retryMsg.heading : postHeading(title);
   var pending = retryMsg || { id: 'tmp' + Date.now(), sender: getSenderKey(), name: (SENDERS[getSenderKey()] || {}).name, title: title, body: body, pending: true, failed: false, file: file, heading: heading, dt: jstNow().ymd + ' ' + jstNow().hm, time: jstNow().hm, dateKey: jstNow().ymd };
+  var sendNav=state.tabNavSeq;
   pending.pending = true; pending.failed = false;
   if (!retryMsg) {
     state.pendingPosts.push(pending);
     $('chatInput').value = '';
   }
-  renderChat();
+  renderChat('bottom');
   apiGetText(file).then(function (x) {
     var next = (x.text.endsWith('\n') ? x.text : x.text + '\n') + '\n' + heading + '\n' + (retryMsg ? retryMsg.body : body) + '\n';
     return apiPut(file, next, x.sha, '掲示板に投稿');
@@ -2422,10 +2446,10 @@ function sendChat(text, retryMsg) {
       clearPendingAttachments();
       if ($('upSt')) $('upSt').textContent = '';
     }
-    return loadChat();
+    return loadChat(sendNav===state.tabNavSeq?'bottom':undefined);
   }).catch(function () {
     pending.pending = false; pending.failed = true;
-    renderChat();
+    renderChat(sendNav===state.tabNavSeq?'bottom':undefined);
     showToast('送れませんでした。再送できます');
   });
 }
@@ -3353,7 +3377,7 @@ function bindUi() {
     e.preventDefault();e.stopPropagation();openPrivateUrl(l.getAttribute('data-board-doc'),l.textContent);
   },true);
   document.querySelectorAll('.nav-btn').forEach(function (b) {
-    b.addEventListener('click', function () { var tab=b.getAttribute('data-tab'); switchTab(tab); if(tab==='now') loadNowData(); });
+    b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab'),true); });
   });
   $('nowChips').addEventListener('click', function (e) {
     var b = e.target.closest('.chip'); if (!b) return;
@@ -3539,6 +3563,7 @@ function bindUi() {
     else showToast('引用する投稿を先に押してください');
   });
   $('markReadBtn').addEventListener('click', markReads);
+  $('chatLatestBtn').addEventListener('click',function(){if(state.tab==='chat')window.scrollTo(0,document.body.scrollHeight);});
 
   $('logSearch').addEventListener('input', function () { state.logQuery = $('logSearch').value; renderLog(); });
   $('logList').addEventListener('input', function (e) {
@@ -3624,7 +3649,7 @@ function bindUi() {
   $('tokenDelBtn').addEventListener('click', function () { $('tokenConfirmBox').style.display = 'block'; });
   $('tokenCancelBtn').addEventListener('click', function () { $('tokenConfirmBox').style.display = 'none'; });
   $('tokenDoBtn').addEventListener('click', function () {
-    clearTok();
+    clearTok();++state.listsReadSeq;++state.reqReadSeq;++state.chatReadSeq;state.lists=null;state.listsStatus='loading';state.reqs=[];state.reqsStatus='loading';
     $('tokenConfirmBox').style.display = 'none';
     closeAllSheets();
     renderNow();
@@ -3754,7 +3779,7 @@ function openPrivateUrl(url,name) {
 function bootData() {
   if (!getTok()) { showAuthIfNeeded(); renderNow(); return; }
   closeAllSheets();
-  loadNowData();
+  loadNowData(true);
   if (state.tab === 'news') loadNews();
   if (state.tab === 'chat') loadChat();
   if (state.tab === 'log') loadLog();

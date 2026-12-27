@@ -6,22 +6,23 @@ const make=(name)=>{
   const src=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
   const idx=src.lastIndexOf('setupSheets();\n');
   assert(idx>=0);
-  const code=src.slice(0,idx)+"\nglobalThis.TEST={state,renderMd,renderShareMd,privateBoardPath,boardLinkHtml,mdTableAt,renderMemory,deadlineLevel,meetingItems,renderNow,pinHtml,loadNowData,loadRequests,previousMonth,renderLog,parseGiji,loadLog,setMode:typeof resetFixtures==='function'?function(m){sampleMode=m;resetFixtures();}:null};\n})();";
-  const elements={};
+  const code=src.slice(0,idx)+"\nglobalThis.TEST={state,renderMd,renderShareMd,privateBoardPath,boardLinkHtml,mdTableAt,renderMemory,deadlineLevel,meetingItems,renderNow,pinHtml,loadNowData,loadRequests,previousMonth,renderLog,parseGiji,loadLog,switchTab,loadChat,renderChat,ghFileBytes,renderAlert,setMode:typeof resetFixtures==='function'?function(m){sampleMode=m;resetFixtures();}:null};\n})();";
+  const elements={},scrolls=[];
   class El {
     constructor(){this.style={};this.textContent='';this.hidden=false;this.value='';this.classList={toggle(){},add(){},remove(){}};this.firstElementChild={};this._html='';}
+    querySelectorAll(){return [];}
     get innerHTML(){return this._html}
     set innerHTML(v){this._html=v;}
   }
   const context={URL,URLSearchParams,Intl,Date,Math,JSON,Promise,Response,TextDecoder,TextEncoder,Uint8Array,atob,btoa,
     localStorage:{getItem(){return null;},setItem(){},removeItem(){}},
-    document:{getElementById(id){if(id==='ryoshoAddInput')return null;return elements[id]||(elements[id]=new El());},querySelectorAll(){return [];}},
-    location:{search:''},window:{},console};
-  vm.createContext(context);vm.runInContext(code,context);return [context.TEST,elements];
+    document:{getElementById(id){if(id==='ryoshoAddInput')return null;return elements[id]||(elements[id]=new El());},querySelectorAll(){return [];},documentElement:{scrollTop:0},body:{scrollTop:0,scrollHeight:9999}},
+    location:{search:''},window:{scrollTo(x,y){scrolls.push(y);}},console};
+  vm.createContext(context);vm.runInContext(code,context);return [context.TEST,elements,scrolls];
 };
 (async()=>{
 for(const n of ['candidate','preview'].filter(n=>fs.existsSync(files[n]))){
-  const [t,el]=make(n);
+  const [t,el,scrolls]=make(n);
   let tests=0;
   const eq=(x,y,msg)=>{assert.equal(x,y,msg);tests++};
   const yes=(x,msg)=>{assert.ok(x,msg);tests++};
@@ -56,12 +57,28 @@ for(const n of ['candidate','preview'].filter(n=>fs.existsSync(files[n]))){
   eq(ms.filter(x=>x.path==='log/minutes/demo.md').length,1);
   out=t.renderShareMd('表\n| A | B |\n| --- | --- |\n| 1 | 2 |');
   yes(out.includes('<table class="mdtable">'));
+  yes(t.privateBoardPath('https://github.com/pokoden/ai-board/blob/main/files/2026-12/2026-12-22-nenmatsu-bunseki.pdf'));
+  yes(t.privateBoardPath('https://github.com/pokoden/ai-board/blob/main/files/2026-12/2026-12-22-nenmatsu-bunseki.md'));
+  no(t.privateBoardPath('https://github.com/pokoden/slot-data/blob/main/ai-board/files/2026-12/2026-12-22-nenmatsu-bunseki.pdf'));
   if(t.setMode){
+    const bytes=await t.ghFileBytes('files/demo/annual-report.pdf');
+    yes(new TextDecoder().decode(bytes).startsWith('%PDF-1.4'));yes(new TextDecoder().decode(bytes).includes('TEST PDF - no real data.'));
+    t.setMode('pending');t.switchTab('chat');await t.loadChat();
+    eq(scrolls[scrolls.length-1],0);no(scrolls.includes(9999));
+    t.renderChat('bottom');eq(scrolls[scrolls.length-1],9999);
+    t.switchTab('now');eq(scrolls[scrolls.length-1],0);
     t.setMode('pending');await t.loadNowData();
     const refreshing=t.loadNowData();
     eq(t.state.listsStatus,'refreshing');yes(t.pinHtml().includes('前回取得時点'));yes(t.pinHtml().includes('スマホ表示の見本を確認する'));yes(t.pinHtml().includes('disabled'));await refreshing;
     t.setMode('zero');await t.loadNowData();
-    const zeroRefresh=t.loadNowData();no(t.pinHtml().includes('今、幸輔さんが確認することはありません'));await zeroRefresh;
+    const zeroRefresh=t.loadNowData();no(t.pinHtml().includes('今、幸輔さんが確認することはありません'));no(t.pinHtml().includes('0件'));await zeroRefresh;
+    t.setMode('error');const fail=t.loadNowData(true);
+    t.setMode('pending');const recover=t.loadNowData(true);
+    no(t.pinHtml().includes('0件'));no(t.pinHtml().includes('取得できませんでした'));eq(t.state.listsStatus,'loading');
+    await Promise.all([fail,recover]);eq(t.state.listsStatus,'ready');yes(t.pinHtml().includes('1件'));no(t.pinHtml().includes('取得できませんでした'));
+    t.setMode('failed-request');await t.loadNowData(true);eq(el.reqAlertAcc.hidden,false);yes(el.reqAlertTitle.textContent.includes('チームの依頼：失敗・保留'));no(el.reqAlertTitle.textContent.includes('要確認'));
+    t.setMode('zero');const clear=t.loadNowData(true);eq(el.reqAlertAcc.hidden,true);eq(el.reqAlertBody.innerHTML,'');await clear;eq(el.reqAlertAcc.hidden,true);
+
     t.setMode('pending');t.loadLog();await new Promise(resolve=>setTimeout(resolve,10));
     eq(t.state.gijiPrevStatus,'ready');yes(t.state.gijiPrev.some(e=>e.text.includes('架空の前月記録')));
     t.state.gijiPrevOpen=true;t.renderLog();yes(el.logList.innerHTML.includes('架空の前月記録'));
