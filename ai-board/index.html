@@ -1543,7 +1543,8 @@ var state = {
   talkSha: null,
   msgs: [],
   talkMsgs: [],
-  reads: { grokbot: '', muse: '', kosuke: '' },
+  reads: { grokbot: '', muse: '', kosuke: '', chatgpt:'', gemini_api:'', gemini_app:'' },
+  readsStatus:'unknown',
   readsSha: null,
   giji: [],
   gijiStatus: 'loading',
@@ -2266,6 +2267,7 @@ function parseMessages(md) {
     var m = head.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ 　]+(\d{1,2}):(\d{2})(?:\s*JST)?)?[ 　]*(.*)$/);
     var dateKey = '', date = '', time = '', rest = head;
     if (m) { dateKey = m[1] + '-' + m[2] + '-' + m[3]; date = (+m[2]) + '/' + (+m[3]); time = m[4] ? ('0' + m[4]).slice(-2) + ':' + m[5] : ''; rest = (m[6] || '').trim(); }
+    var readMinute=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} JST(?: |$)/.test(head)?head.slice(0,16):'';
     var marker = null;
     var mmk = rest.match(/<!--\s*ai-board-sender:(kosuke|grokbot|grok|muse|gemini|chatgpt)\s*-->/);
     if (mmk) { marker = mmk[1]; rest = rest.replace(mmk[0], '').trim(); }
@@ -2275,7 +2277,7 @@ function parseMessages(md) {
     else title = rest;
     if (sender && SENDERS[sender]) name = SENDERS[sender].name;
     if (!name) name = '？';
-    msgs.push({ idx: i, id: hashId(dateKey + '|' + time + '|' + rest + '|' + body.slice(0, 60)), dateKey: dateKey, date: date, time: time, dt: dateKey ? dateKey + ' ' + (time || '00:00') : '', title: title, sender: sender, name: name, body: body });
+    msgs.push({ idx: i, id: hashId(dateKey + '|' + time + '|' + rest + '|' + body.slice(0, 60)), dateKey: dateKey, date: date, time: time, readMinute:readMinute, dt: dateKey ? dateKey + ' ' + (time || '00:00') : '', title: title, sender: sender, name: name, body: body });
   }
   return msgs;
 }
@@ -2296,18 +2298,36 @@ function msgKind(m) {
   if (b.indexOf('【幸輔へ】') >= 0 || /幸輔へ/.test(m.title || '') || /^宛先[:：]\s*幸輔/m.test(b)) return 'for';
   return 'work';
 }
-function readIconsHtml(m) {
-  var h = '';
-  if (!m.dt) return '';
-  [['grokbot', '梓'], ['kosuke', '幸'], ['muse', '結']].forEach(function (pair) {
-    var key = pair[0];
-    if (m.sender !== key && state.reads[key] && state.reads[key] >= m.dt) {
-      var s = SENDERS[key];
-      if (s.icon) h += '<span class="ric char-av" style="border-color:' + s.color + '" title="' + esc(s.short) + '"><img src="' + s.icon + '" alt="' + esc(s.short) + '"></span>';
-      else h += '<span class="ric" style="background:' + s.color + '">' + esc(s.short) + '</span>';
-    }
+var READ_DISPLAY_MEMBERS=[['grokbot','grokbot','梓'],['kosuke','kosuke','幸輔'],['muse','muse','結'],['chatgpt','chatgpt','翠'],['gemini_api','gemini','栞（API版）']];
+function validReadMinute(s){
+  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s))return false;
+  var iso=s.replace(' ','T')+':00+09:00',d=new Date(iso);
+  if(!Number.isFinite(d.getTime()))return false;
+  var jst=new Date(d.getTime()+9*3600000).toISOString().slice(0,16).replace('T',' ');
+  return jst===s&&s<=jstNow().ymd+' '+jstNow().hm;
+}
+function readKeyForSender(sender){
+  if(sender==='gemini')return null; // app版は閲覧専用。API版と混同しない。
+  return READ_DISPLAY_MEMBERS.some(function(pair){return pair[0]===sender;})?sender:null;
+}
+function readMemberKeys(m,reads,loaded){
+  if(!loaded||!validReadMinute(m.readMinute))return [];
+  return READ_DISPLAY_MEMBERS.filter(function(pair){
+    var key=pair[0];
+    // No icon on the same minute: a separate post may have appeared later in that minute.
+    return m.sender!==pair[1]&&validReadMinute(reads[key])&&reads[key]>m.readMinute;
   });
-  return h ? '<div class="reads">' + h + '</div>' : '';
+}
+function readIconsHtml(m){
+  var h='';
+  readMemberKeys(m,state.reads,state.readsStatus==='ready').forEach(function(pair){
+    var s=SENDERS[pair[1]];
+    if(!s)return;
+    var title=esc(pair[2]+'（時刻記録による既読の目安）');
+    if(s.icon)h+='<span class="ric char-av" style="border-color:'+s.color+'" title="'+title+'"><img src="'+s.icon+'" alt="'+esc(pair[2])+'"></span>';
+    else h+='<span class="ric" title="'+title+'" style="background:'+s.color+'">'+esc(s.short)+'</span>';
+  });
+  return h?'<div class="reads" aria-label="時刻記録による既読の目安">'+h+'</div>':'';
 }
 function renderChat(placement) {
   var area = $('chatArea');
@@ -2322,13 +2342,13 @@ function renderChat(placement) {
   if (!list.length) { area.innerHTML = '<div class="empty">表示する会話はありません</div>'; updateChatBadge(); return; }
   var html = '', lastDate = '', unreadPlaced = false;
   var me = getSenderKey();
-  var readAt = state.reads[me] || '';
+  var readAt = state.readsStatus==='ready'&&readKeyForSender(me)?state.reads[readKeyForSender(me)]||'':'';
   list.forEach(function (m) {
     if (m.dateKey && m.dateKey !== lastDate) {
       lastDate = m.dateKey;
       html += '<div class="date-pill"><span>' + esc(m.dateKey.replace(/^\d{4}-/, '').replace('-', '月') + '日') + '</span></div>';
     }
-    if (!unreadPlaced && readAt && m.dt && m.dt > readAt && m.sender !== me) {
+    if (!unreadPlaced && readAt && (!validReadMinute(m.readMinute)||m.readMinute>=readAt) && m.sender !== me) {
       html += '<div class="unread-line">ここから未読</div>';
       unreadPlaced = true;
     }
@@ -2356,15 +2376,15 @@ function renderChat(placement) {
 }
 function updateChatBadge() {
   var me = getSenderKey();
-  var readAt = state.reads[me] || '';
+  var readAt = state.readsStatus==='ready'&&readKeyForSender(me)?state.reads[readKeyForSender(me)]||'':'';
   var n = 0;
   state.msgs.concat(state.talkMsgs).forEach(function (m) {
-    if (m.sender !== me && m.dt && (!readAt || m.dt > readAt)) n++;
+    if (m.sender !== me && (!validReadMinute(m.readMinute)||!readAt||m.readMinute>=readAt)) n++;
   });
   setBadge('chatBadge', n);
 }
 function loadChat(placement) {
-  var seq=++state.chatReadSeq,nav=state.tabNavSeq;
+  var seq=++state.chatReadSeq,nav=state.tabNavSeq;state.readsStatus='loading';
   function paint(){if(seq===state.chatReadSeq)renderChat(nav===state.tabNavSeq?placement:undefined);}
   paint();
   if (!getTok()) return Promise.resolve();
@@ -2383,9 +2403,15 @@ function loadChat(placement) {
     }),
     apiGetText('reads.json').then(function (x) {
       if(seq!==state.chatReadSeq)return;
-      try { state.reads = Object.assign(state.reads, JSON.parse(x.text || '{}')); } catch (e) {}
+      try {
+        var o=JSON.parse(x.text);
+        if(!o||typeof o!=='object'||Array.isArray(o))throw new Error('reads');
+        var fresh={};READ_DISPLAY_MEMBERS.forEach(function(pair){var k=pair[0];fresh[k]=validReadMinute(o[k])?o[k]:'';});
+        if(typeof o.gemini_app==='string')fresh.gemini_app=o.gemini_app;
+        state.reads=fresh;state.readsStatus='ready';
+      }catch(e){state.readsStatus='error';}
       state.readsSha = x.sha;
-    }).catch(function () {})
+    }).catch(function () {if(seq===state.chatReadSeq)state.readsStatus='error';})
   ]).then(function () { if(seq===state.chatReadSeq)state.loaded.chat = true; paint(); }).catch(function () { paint(); });
 }
 function postHeading(title) {
