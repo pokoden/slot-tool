@@ -1,0 +1,74 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),path=require('path');
+const base=path.resolve(__dirname,'..');
+const files={candidate:process.argv[2]||path.join(base,'index.html'),preview:process.argv[3]||path.join(base,'preview-redesign.html')};
+const make=(name)=>{
+  const html=fs.readFileSync(files[name],'utf8');
+  const src=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
+  const idx=src.lastIndexOf('setupSheets();\n');
+  assert(idx>=0);
+  const code=src.slice(0,idx)+"\nglobalThis.TEST={state,renderMd,renderShareMd,privateBoardPath,boardLinkHtml,mdTableAt,renderMemory,deadlineLevel,meetingItems,renderNow,pinHtml,loadNowData,loadRequests,setMode:typeof resetFixtures==='function'?function(m){sampleMode=m;resetFixtures();}:null};\n})();";
+  const elements={};
+  class El {
+    constructor(){this.style={};this.textContent='';this.hidden=false;this.value='';this.classList={toggle(){},add(){},remove(){}};this.firstElementChild={};this._html='';}
+    get innerHTML(){return this._html}
+    set innerHTML(v){this._html=v;}
+  }
+  const context={URL,URLSearchParams,Intl,Date,Math,JSON,Promise,Response,TextDecoder,TextEncoder,Uint8Array,atob,btoa,
+    localStorage:{getItem(){return null;},setItem(){},removeItem(){}},
+    document:{getElementById(id){if(id==='ryoshoAddInput')return null;return elements[id]||(elements[id]=new El());},querySelectorAll(){return [];}},
+    location:{search:''},window:{},console};
+  vm.createContext(context);vm.runInContext(code,context);return [context.TEST,elements];
+};
+(async()=>{
+for(const n of ['candidate','preview'].filter(n=>fs.existsSync(files[n]))){
+  const [t,el]=make(n);
+  let tests=0;
+  const eq=(x,y,msg)=>{assert.equal(x,y,msg);tests++};
+  const yes=(x,msg)=>{assert.ok(x,msg);tests++};
+  const no=(x,msg)=>{assert.ok(!x,msg);tests++};
+  let out=t.renderMd('| 項目 | 状態 |\n| --- | :---: |\n| A \\| B | **済** |');
+  yes(out.includes('<table class="mdtable">'),'table');yes(out.includes('A | B'));yes(out.includes('<strong>済</strong>'));yes(out.includes('align-center'));
+  out=t.renderMd('項目 | 状態\n--- | ---\nA | B\n普通の文章');
+  yes(out.includes('<table'));yes(out.includes('普通の文章'));no(out.includes('--- | ---'));
+  out=t.renderMd('| A | B |\n| --- | --- |\n| 1 | 2 | 3 |\n説明');
+  yes(out.includes('| 1 | 2 | 3 |')); yes(out.includes('説明'));
+  out=t.renderMd('▶ 中身\n| A | B |\n| --- | --- |\n| 1 | 2 |\n◀');
+  yes(out.includes('<details'));yes(out.includes('<table'));
+  out=t.renderMd('<img src=x onerror=alert(1)> §0§ [x](javascript:alert(1))');
+  no(out.includes('<img'));yes(out.includes('&lt;img'));yes(out.includes('§0§'));no(out.includes('href="javascript:'));
+  out=t.renderMd('[資料](https://github.com/pokoden/ai-board/blob/main/log/minutes/demo.md)');
+  yes(out.includes('data-board-doc'));no(out.includes('target="_blank"'));
+  yes(t.privateBoardPath('https://github.com/pokoden/ai-board/blob/main/files/demo.xlsx'));
+  eq(t.privateBoardPath('https://github.com/pokoden/ai-board/blob/main/vault.md'),null);
+  eq(t.privateBoardPath('https://github.com/pokoden/ai-board/blob/main/cards/%2e%2e/vault.md'),null);
+  eq(t.privateBoardPath('https://github.com/pokoden/ai-board/blob/main/cards/token.txt'),null);
+  eq(t.privateBoardPath('https://github.com.evil.test/pokoden/ai-board/blob/main/cards/demo.md'),null);
+  eq(t.privateBoardPath('https://github.com/pokoden/ai-board/blob/main/files/%2e%2e%2fvault.md'),null);
+  out=t.renderMemory('hikitsugi/sui.md','# 翠の記憶\n更新日\n## 人となり・個性\n本文\n## 旧記録\n古い本文');
+  eq((out.match(/<details class="memory-section/g)||[]).length,9);yes(out.includes('古い本文'));yes(out.includes('まだ記入されていません'));no(out.includes(' open'));
+  out=t.renderMemory('hikitsugi/kosuke.md','# 幸輔の記憶\n## 承認・権限\n本人確認');
+  eq((out.match(/<details class="memory-section/g)||[]).length,7);yes(out.includes('本人確認'));
+  eq(t.deadlineLevel('2026-13-01 00:00'),'');eq(t.deadlineLevel('2026-12-01 24:00'),'');eq(t.deadlineLevel('2020-01-01 08:00'),'late');eq(t.deadlineLevel('2099-01-01'),'');
+  const ms=t.meetingItems('# 共有\n## 保存ファイル\n### 会議\n- [見本](https://github.com/pokoden/ai-board/blob/main/log/minutes/demo.md)\n- [同じ](https://github.com/pokoden/ai-board/blob/main/log/minutes/demo.md)\n');
+  eq(ms.filter(x=>x.path==='log/minutes/demo.md').length,1);
+  out=t.renderShareMd('表\n| A | B |\n| --- | --- |\n| 1 | 2 |');
+  yes(out.includes('<table class="mdtable">'));
+  if(t.setMode){
+    for(const m of ['pending','zero','error','partial','request-error']){
+      t.setMode(m);await t.loadNowData();
+      eq(t.state.listsStatus,m==='error'?'error':'ready',m+' lists');
+      eq(t.state.reqsStatus,m==='partial'?'partial':m==='request-error'?'error':'ready',m+' requests');
+      let p=t.pinHtml();
+      if(m==='zero')yes(p.includes('今、幸輔さんが確認することはありません'));
+      else no(p.includes('今、幸輔さんが確認することはありません'));
+      if(m==='error')yes(p.includes('件数は未確認'));
+      if(m==='partial'||m==='request-error')yes(el.nowList.innerHTML.includes('不完全'));
+      if(m==='pending')yes(p.includes('スマホ表示の見本を確認する'));
+      t.state.nowFilter='routine';t.renderNow();
+      yes(el.nowPin.innerHTML.includes(m==='error'?'件数は未確認':m==='zero'?'0件':'1件'));
+      t.state.nowFilter='all';
+    }
+  }
+  console.log(n+': '+tests+' assertions passed');
+}
+})().catch(e=>{console.error(e);process.exit(1)});
