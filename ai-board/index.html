@@ -540,8 +540,8 @@
     transform: translateX(-50%);
     width: 100%;
     max-width: 430px;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(10px);
+    background: #fff;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
     border-top: 1px solid var(--line);
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -1542,6 +1542,7 @@ var state = {
   reads: { grokbot: '', muse: '', kosuke: '' },
   readsSha: null,
   giji: [],
+  gijiStatus: 'loading',
   gijiPrev: [],
   gijiPrevOpen: false,
   gijiPrevStatus: 'loading',
@@ -2768,14 +2769,19 @@ function renderLog() {
     cardPaths(state.share || '').forEach(function (p) {
       if (hayHas(p, q)&&unique('doc:'+p)) rows.push('<button type="button" class="file-link" data-card="' + esc(p) + '">' + esc(p) + '</button>');
     });
-    box.innerHTML = rows.length ? rows.join('') : '<div class="empty">見つかりませんでした</div>';
+    var warning='';
+    if(state.gijiStatus==='loading'||state.gijiPrevStatus==='loading')warning+='<div class="empty" role="status">議事ログを確認中です。検索結果はまだ確定していません。</div>';
+    if(state.gijiStatus==='error'||state.gijiPrevStatus==='error'||state.gijiPrevStatus==='missing')warning+='<div class="empty" role="status">一部の議事ログは未確認です。検索結果は不完全です。<button type="button" class="mini-btn" id="gijiRetry">再読み込み</button></div>';
+    box.innerHTML = warning+(rows.length?rows.join(''):(warning?'<div class="empty">取得済みの記録には該当がありません</div>':'<div class="empty">見つかりませんでした</div>'));
     return;
   }
   info.style.display = 'none';
   var f = state.logFilter;
   if (f === 'giji') {
     var h = '<div class="act-row"><button type="button" class="mini-btn pri" id="gijiAddBtn">＋ 1行追加</button></div>';
-    if (!state.giji.length) h += '<div class="empty">今月の議事ログはありません</div>';
+    if(state.gijiStatus==='loading')h+='<div class="empty" role="status">今月の議事ログを読み込んでいます…</div>';
+    else if(state.gijiStatus==='error')h+='<div class="empty" role="status">今月の議事ログを取得できませんでした。件数は未確認です。<button type="button" class="mini-btn" id="gijiRetry">再読み込み</button></div>';
+    else if(!state.giji.length)h+='<div class="empty">今月の表示できる議事ログは0件です</div>';
     h += state.giji.map(function (e, i) {
       return logRow('giji', e.type, e.type === '決定' ? 'b-decision' : 'b-pause', e.date + (e.time ? ' ' + e.time : ''), e.who, e.text.slice(0, 70), 'data-giji="' + i + '" data-src="cur"', e.type === '決定');
     }).join('');
@@ -2975,16 +2981,18 @@ function loadLog() {
   var n = jstNow();
   var ym = n.ymd.slice(0, 7);
   var prev = previousMonth(ym), seq=++state.logReadSeq;
+  state.giji=[];state.gijiStatus='loading';
   state.gijiPrevMonth=prev;state.gijiPrevStatus='loading';state.gijiPrev=[];
   renderLog();
-  Promise.all([
-    apiGetText('log/giji-' + ym + '.md').then(function (x) { if(seq===state.logReadSeq)state.giji = parseGiji(x.text); }).catch(function () { if(seq===state.logReadSeq)state.giji = []; }),
+  function currentPaint(){if(seq===state.logReadSeq&&state.tab==='log')renderLog();}
+  return Promise.all([
+    apiGetText('log/giji-' + ym + '.md').then(function (x) { if(seq===state.logReadSeq){state.giji=parseGiji(x.text);state.gijiStatus='ready';currentPaint();} }).catch(function () { if(seq===state.logReadSeq){state.giji=[];state.gijiStatus='error';currentPaint();} }),
     apiGetText('log/giji-' + prev + '.md').then(function (x) { if(seq===state.logReadSeq){state.gijiPrev = parseGiji(x.text);state.gijiPrevStatus='ready';} }).catch(function (e) { if(seq===state.logReadSeq){state.gijiPrev=[];state.gijiPrevStatus=e&&e.code===404?'missing':'error';} }),
-    apiGetText('log/talklog-board.md').then(function (x) { state.talklogs.board = parseTalklog(x.text); }).catch(function () {}),
-    apiGetText('log/talklog-app.md').then(function (x) { state.talklogs.app = parseTalklog(x.text); }).catch(function () {}),
-    apiGetText('share.md').then(function (x) { state.share = x.text; state.shareSha = x.sha; }).catch(function () { state.share = ''; }),
+    apiGetText('log/talklog-board.md').then(function (x) { if(seq===state.logReadSeq)state.talklogs.board=parseTalklog(x.text); }).catch(function () {}),
+    apiGetText('log/talklog-app.md').then(function (x) { if(seq===state.logReadSeq)state.talklogs.app=parseTalklog(x.text); }).catch(function () {}),
+    apiGetText('share.md').then(function (x) { if(seq===state.logReadSeq){state.share=x.text;state.shareSha=x.sha;} }).catch(function () { if(seq===state.logReadSeq)state.share=''; }),
     state.reqsLoaded ? Promise.resolve() : loadRequests()
-  ]).then(function () { state.loaded.log = true; renderLog(); }).catch(function () { renderLog(); });
+  ]).then(function () { if(seq===state.logReadSeq){state.loaded.log=true;renderLog();} }).catch(function () { if(seq===state.logReadSeq)renderLog(); });
 }
 var MEMORY_SECTIONS_AI=['人となり・個性','役割・担当','環境・能力・制約','連携・連絡','経験・学び・考え方','記憶・引き継ぎ','専用カード','関連議事録'];
 var MEMORY_SECTIONS_KOSUKE=['人となり・好み','伝え方・接し方','判断軸・仕事の進め方','生活・活動・環境','承認・権限','関連カード','関連議事録'];
@@ -3406,7 +3414,7 @@ function bindUi() {
     if (e.target.id === 'ryoshoAddBtn') { addRyosho(); return; }
     if (e.target.id === 'gijiAddBtn') { openSheet('gijiOverlay'); return; }
     if (e.target.id === 'prevMonthBtn') { state.gijiPrevOpen = !state.gijiPrevOpen; renderLog(); if(state.gijiPrevOpen)$('prevMonthBtn').scrollIntoView({block:'center'}); return; }
-    if (e.target.id === 'prevMonthRetry') { loadLog(); return; }
+    if (e.target.id === 'prevMonthRetry'||e.target.id==='gijiRetry') { loadLog(); return; }
     if (e.target.id === 'doneMore') { state.doneLimit += 10; renderLog(); return; }
     var df = e.target.closest('[data-df]');
     if (df) { state.doneFilter = df.getAttribute('data-df'); state.doneLimit = 10; renderLog(); return; }
@@ -3649,7 +3657,7 @@ function bindUi() {
   $('tokenDelBtn').addEventListener('click', function () { $('tokenConfirmBox').style.display = 'block'; });
   $('tokenCancelBtn').addEventListener('click', function () { $('tokenConfirmBox').style.display = 'none'; });
   $('tokenDoBtn').addEventListener('click', function () {
-    clearTok();++state.listsReadSeq;++state.reqReadSeq;++state.chatReadSeq;state.lists=null;state.listsStatus='loading';state.reqs=[];state.reqsStatus='loading';
+    clearTok();++state.logReadSeq;state.giji=[];state.gijiStatus='loading';state.gijiPrev=[];state.gijiPrevStatus='loading';++state.listsReadSeq;++state.reqReadSeq;++state.chatReadSeq;state.lists=null;state.listsStatus='loading';state.reqs=[];state.reqsStatus='loading';
     $('tokenConfirmBox').style.display = 'none';
     closeAllSheets();
     renderNow();
