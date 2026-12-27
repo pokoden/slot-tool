@@ -2999,28 +2999,44 @@ function loadLog() {
     state.reqsLoaded ? Promise.resolve() : loadRequests()
   ]).then(function () { if(seq===state.logReadSeq){state.loaded.log=true;renderLog();} }).catch(function () { if(seq===state.logReadSeq)renderLog(); });
 }
-var MEMORY_SECTIONS_AI=['人となり・個性','役割・担当','環境・能力・制約','連携・連絡','経験・学び・考え方','記憶・引き継ぎ','専用カード','関連議事録'];
-var MEMORY_SECTIONS_KOSUKE=['人となり・好み','伝え方・接し方','判断軸・仕事の進め方','生活・活動・環境','承認・権限','関連カード','関連議事録'];
-function renderMemory(path,raw){
+var MEMORY_SECTIONS_AI=['人となり・個性','役割・担当','環境・能力・制約','連携・連絡','経験・学び・考え方','記憶・引き継ぎ'];
+var MEMORY_SECTIONS_KOSUKE=['人となり・好み','伝え方・接し方','判断軸・仕事の進め方','生活・活動・環境','承認・権限'];
+var MEMORY_RELATED=['専用カード','関連カード','関連議事録'];
+function parseMemory(path,raw){
   var names=path==='hikitsugi/kosuke.md'?MEMORY_SECTIONS_KOSUKE:MEMORY_SECTIONS_AI;
-  var lines=String(raw||'').split(/\r?\n/), leading=[], sections={}, legacy=[], cur=leading, seen=false;
-  lines.forEach(function(ln,i){
+  var leading=[],sections=Object.create(null),legacy=[],cur=legacy,fence=null,seen=false;
+  String(raw||'').replace(/^\uFEFF/,'').split(/\r?\n/).forEach(function(ln,i){
     if(i===0&&/^#\s+/.test(ln))return;
-    var m=ln.match(/^##\s+(.+?)\s*$/);
+    var fm=ln.match(/^ {0,3}(`{3,}|~{3,})/);
+    if(fm){
+      if(!fence)fence=fm[1];
+      else if(fm[1][0]===fence[0]&&fm[1].length>=fence.length&&/^ {0,3}(`{3,}|~{3,})\s*$/.test(ln))fence=null;
+      cur.push(ln);return;
+    }
+    var m=!fence&&ln.match(/^##\s+(.+?)\s*$/);
     if(m){
       seen=true;var title=m[1];
-      if(names.indexOf(title)>=0){
+      if(names.indexOf(title)>=0||MEMORY_RELATED.indexOf(title)>=0){
         if(!sections[title])sections[title]=[];else sections[title].push('');
         cur=sections[title];
       }else{cur=legacy;cur.push(ln);}
+    }else if(!seen&&!fence&&/^(最終更新|更新日|ひとこと|紹介)[：:]/.test(ln)&&leading.length<4){
+      leading.push(ln);
     }else cur.push(ln);
   });
-  var html='<div class="memory-intro">'+(leading.join('\n').trim()?renderMd(leading.join('\n').trim()):'<span class="memory-empty">紹介・更新情報は未記入です。</span>')+'</div><div class="memory-sections">';
-  names.forEach(function(t){
-    var body=(sections[t]||[]).join('\n').trim();
-    html+='<details class="memory-section"><summary>'+esc(t)+'</summary><div class="memory-content">'+(body?renderMd(body):'<span class="memory-empty">まだ記入されていません。</span>')+'</div></details>';
-  });
-  if(legacy.join('\n').trim())html+='<details class="memory-section memory-legacy"><summary>従来の記録（移行前）</summary><div class="memory-content">'+renderMd(legacy.join('\n'))+'</div></details>';
+  return {names:names,leading:leading,sections:sections,legacy:legacy};
+}
+function renderMemory(path,raw){
+  var data=parseMemory(path,raw),sections=data.sections;
+  var html='<div class="memory-intro">'+(data.leading.join('\n').trim()?renderMd(data.leading.join('\n').trim()):'<span class="memory-empty">紹介・更新情報は未記入です。</span>')+'</div><div class="memory-sections">';
+  function detail(title,body,cls){return '<details class="memory-section '+(cls||'')+'"><summary>'+esc(title)+'</summary><div class="memory-content">'+(body?renderMd(body):'<span class="memory-empty">まだ記入されていません。</span>')+'</div></details>';}
+  data.names.forEach(function(t){html+=detail(t,(sections[t]||[]).join('\n').trim(),'memory-primary');});
+  var related=MEMORY_RELATED.filter(function(t){return (sections[t]||[]).join('\n').trim();});
+  if(related.length){
+    var links=related.map(function(t){return '### '+t+'\n'+sections[t].join('\n').trim();}).join('\n\n');
+    html+=detail('関連カード・議事録',links,'memory-related');
+  }
+  if(data.legacy.join('\n').trim())html+=detail('従来の記録（移行前）',data.legacy.join('\n').trim(),'memory-legacy');
   return html+'</div>';
 }
 
