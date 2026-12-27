@@ -1176,6 +1176,10 @@ main {
 .pdf-pages { display: flex; flex-direction: column; gap: 8px; }
 .pdf-page { display: block; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
 .pdf-status { font-size: 12px; color: var(--sub); margin-bottom: 6px; }
+.pdf-slot {position:relative;width:100%;min-width:0;flex:none;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:6px;}
+.pdf-slot .pdf-page {position:absolute;inset:0;border:0;border-radius:0;}
+.pdf-slot-note {position:absolute;inset:0;width:100%;border:0;background:transparent;color:var(--sub);font-size:14px;min-height:44px;}
+.pdf-slot-note[hidden] {display:none!important;}
 #logChips { gap: 3px; }
 #logChips .chip { padding: 6px 5px; font-size: 11px; }
 #logChips .chip { padding: 6px 3px; font-size: 10.5px; }
@@ -1828,6 +1832,7 @@ function showToast(msg) {
   showToast._timer = setTimeout(function () { t.classList.remove('show'); }, 1800);
 }
 function closeAllSheets() {
+  stopPdfView();
   document.querySelectorAll('.overlay').forEach(function (ov) { ov.classList.remove('open'); });
 }
 function openSheet(id) {
@@ -3329,50 +3334,162 @@ function ghFileBytes(path) {
     return ghRawBytes(path);
   });
 }
-function pdfDocument(pdfjs,bytes){
-  // The embedded PDF library must not require dynamic eval for fonts.
-  return pdfjs.getDocument({data:bytes,isEvalSupported:false}).promise;
+function pdfLoadingTask(pdfjs,bytes){
+  return pdfjs.getDocument({data:bytes,isEvalSupported:false});
 }
-function renderPdfCanvas(page,canvas,width,pixelRatio){
+function pdfDocument(pdfjs,bytes){return pdfLoadingTask(pdfjs,bytes).promise;}
+function startPdfCanvas(page,canvas,width,pixelRatio){
   var base=page.getViewport({scale:1});
   // Keep the display sizing and cap excessive canvas memory on small older phones.
   var scale=width/base.width, ratio=Math.min(2,Math.max(1,pixelRatio||1));
   var viewport=page.getViewport({scale:scale*ratio});
   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-  return page.render({canvasContext:canvas.getContext('2d'),viewport:viewport}).promise;
+  return page.render({canvasContext:canvas.getContext('2d'),viewport:viewport});
 }
-function openMeetingPdf(path, title) {
-  openDetail(title || '会議ログ', '<div class="pdf-status" id="pdfStatus">PDFを読み込んでいます…</div><div class="pdf-pages" id="pdfPages"></div>');
-  Promise.all([loadPdfJs(), ghFileBytes(path)]).then(function (pair) {
-    var pdfjs = pair[0];
-    var bytes = pair[1];
-    return pdfDocument(pdfjs,bytes);
-  }).then(function (pdf) {
-    var box = $('pdfPages');
-    var status = $('pdfStatus');
-    if (!box) return;
-    var chain = Promise.resolve();
-    for (var n = 1; n <= pdf.numPages; n++) {
-      (function (pageNo) {
-        chain = chain.then(function () {
-          return pdf.getPage(pageNo).then(function (page) {
-            var width=Math.max(280,box.clientWidth||340);
-            var canvas=document.createElement('canvas');
-            canvas.className='pdf-page';
-            canvas.style.width='100%';canvas.style.height='auto';box.appendChild(canvas);
-            return renderPdfCanvas(page,canvas,width,window.devicePixelRatio||1);
-          });
-        });
-      })(n);
+function renderPdfCanvas(page,canvas,width,pixelRatio){return startPdfCanvas(page,canvas,width,pixelRatio).promise;}
+// Keep continuous scrolling, but hold no more than three page canvases.
+// Slots reserve each page's original aspect ratio; page canvases are disposable.
+var PDF_WINDOW_LIMIT=3;
+function pdfWantedPages(rects,top,bottom,limit){
+  var mid=(top+bottom)/2;
+  return rects.map(function(r,i){
+    return {i:i,visible:r.bottom>top&&r.top<bottom,
+      distance:Math.abs((r.top+r.bottom)/2-mid)};
+  }).sort(function(a,b){return Number(b.visible)-Number(a.visible)||a.distance-b.distance||a.i-b.i;})
+    .slice(0,limit).map(function(x){return x.i;});
+}
+function pdfPageCleanup(page){if(page){try{page.cleanup();}catch(e){}}}
+function releasePdfCanvas(canvas){
+  if(!canvas)return;
+  canvas.width=0;canvas.height=0;
+  if(canvas.parentNode)canvas.parentNode.removeChild(canvas);
+}
+function createPdfWindow(pdf,box,status,root){
+  var entries=[],desired=[],job=null,frame=null,disposed=false,prepared=false,lastWidth=0;
+  var maxResident=0;
+  function count(){return entries.filter(function(e){return !!e.canvas;}).length;}
+  function report(){
+    var resident=count();maxResident=Math.max(maxResident,resident);
+    box.dataset.pdfResident=String(resident);box.dataset.pdfPeak=String(maxResident);
+    status.textContent=prepared?pdf.numPages+'ページ':'ページ情報を準備しています…';
+  }
+  function label(e,msg){e.note.textContent=msg||('ページ '+e.no);e.note.hidden=false;}
+  function release(e){
+    if(job&&job.entry===e){job.cancelled=true;if(job.task){try{job.task.cancel();}catch(err){}}return;}
+    if(e.canvas){releasePdfCanvas(e.canvas);e.canvas=null;}
+    pdfPageCleanup(e.page);e.page=null;e.ready=false;e.slot.dataset.pdfReady='0';
+    if(!e.failed)label(e);
+  }
+  function schedule(){
+    if(disposed||!prepared||frame!==null)return;
+    frame=window.requestAnimationFrame(function(){frame=null;update();});
+  }
+  function update(){
+    if(disposed||!prepared)return;
+    var width=Math.max(1,box.clientWidth||340);
+    if(lastWidth&&Math.abs(width-lastWidth)>1){entries.forEach(function(e){e.failed=false;release(e);});}
+    lastWidth=width;
+    var r=root.getBoundingClientRect();
+    desired=pdfWantedPages(entries.map(function(e){return e.slot.getBoundingClientRect();}),r.top,r.bottom,PDF_WINDOW_LIMIT);
+    entries.forEach(function(e,i){if(desired.indexOf(i)<0){e.failed=false;release(e);}});
+    report();
+    if(job)return;
+    var next=desired.find(function(i){var e=entries[i];return !e.ready&&!e.failed;});
+    if(next!==undefined)render(entries[next],width);
+  }
+  async function render(e,width){
+    var j={entry:e,task:null,cancelled:false};job=j;
+    label(e,'ページ '+e.no+' を読み込み中…');
+    try{
+      var page=await pdf.getPage(e.no);e.page=page;
+      if(disposed||j.cancelled||desired.indexOf(e.no-1)<0)return;
+      var canvas=document.createElement('canvas');canvas.className='pdf-page';
+      canvas.style.width='100%';canvas.style.height='100%';
+      e.canvas=canvas;e.slot.appendChild(canvas);report();
+      j.task=startPdfCanvas(page,canvas,width,window.devicePixelRatio||1);
+      await j.task.promise;
+      if(disposed||j.cancelled||desired.indexOf(e.no-1)<0)return;
+      e.ready=true;e.slot.dataset.pdfReady='1';e.note.hidden=true;
+    }catch(err){
+      if(!disposed&&!j.cancelled){
+        e.failed=true;label(e,'ページ '+e.no+' を表示できませんでした。タップして再試行');
+      }
+    }finally{
+      job=null;
+      if(disposed||j.cancelled||!e.ready){
+        if(e.canvas){releasePdfCanvas(e.canvas);e.canvas=null;}
+        pdfPageCleanup(e.page);e.page=null;e.ready=false;e.slot.dataset.pdfReady='0';
+        if(!disposed&&!e.failed)label(e);
+      }
+      report();schedule();
     }
-    return chain.then(function () {
-      if (status) status.textContent = pdf.numPages + 'ページ';
-    });
-  }).catch(function () {
-    var status = $('pdfStatus');
-    if (status) status.textContent = 'PDFを開けませんでした';
+  }
+  function retry(e){
+    if(disposed||!e.failed)return;
+    e.failed=false;label(e);schedule();
+  }
+  async function prepare(){
+    report();
+    // Only inspect page geometry here; no raster is kept for offscreen pages.
+    for(var no=1;no<=pdf.numPages;no++){
+      if(disposed)return;
+      var page=await pdf.getPage(no);
+      if(disposed){pdfPageCleanup(page);return;}
+      var v=page.getViewport({scale:1});
+      if(!Number.isFinite(v.width)||!Number.isFinite(v.height)||v.width<=0||v.height<=0){pdfPageCleanup(page);throw new Error('pdf_geometry');}
+      var slot=document.createElement('div'),note=document.createElement('button');
+      slot.className='pdf-slot';slot.dataset.pdfPage=String(no);slot.style.aspectRatio=v.width+' / '+v.height;
+      note.type='button';note.className='pdf-slot-note';note.textContent='ページ '+no;
+      slot.appendChild(note);box.appendChild(slot);
+      var e={no:no,slot:slot,note:note,canvas:null,page:null,ready:false,failed:false};
+      entries.push(e);note.addEventListener('click',retry.bind(null,e));pdfPageCleanup(page);
+    }
+    if(disposed)return;
+    prepared=true;report();
+    root.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule);
+    window.addEventListener('orientationchange',schedule);
+    schedule();
+  }
+  function dispose(){
+    if(disposed)return;disposed=true;
+    if(frame!==null){window.cancelAnimationFrame(frame);frame=null;}
+    root.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);window.removeEventListener('orientationchange',schedule);
+    desired=[];entries.forEach(release);report();
+  }
+  // Small read-only diagnostics for the test page; the production viewer only calls ready/dispose.
+  function go(no){
+    var e=entries[no-1];if(!e||disposed)return;
+    var rr=root.getBoundingClientRect(),sr=e.slot.getBoundingClientRect();
+    root.scrollTop+=sr.top-rr.top;schedule();
+  }
+  function readyPage(no){return !!(entries[no-1]&&entries[no-1].ready);}
+  return {ready:prepare(),dispose:dispose,go:go,readyPage:readyPage,count:count,peak:function(){return maxResident;}};
+}
+var activePdfView=null;
+function stopPdfView(){
+  var view=activePdfView;if(!view)return;activePdfView=null;view.closed=true;
+  if(view.controller)view.controller.dispose();
+  if(view.loading){try{Promise.resolve(view.loading.destroy()).catch(function(){});}catch(e){}}
+}
+function openMeetingPdf(path,title){
+  openDetail(title||'会議ログ','<div class="pdf-status" id="pdfStatus">PDFを読み込んでいます…</div><div class="pdf-pages" id="pdfPages"></div>');
+  var view={closed:false,loading:null,controller:null};activePdfView=view;
+  var box=$('pdfPages'),status=$('pdfStatus'),root=$('detailOverlay').querySelector('.sheet-body');
+  Promise.all([loadPdfJs(),ghFileBytes(path)]).then(function(pair){
+    if(view.closed||activePdfView!==view)return null;
+    view.loading=pdfLoadingTask(pair[0],pair[1]);return view.loading.promise;
+  }).then(function(pdf){
+    if(!pdf||view.closed||activePdfView!==view)return;
+    if(!root)throw new Error('pdf_view');
+    view.controller=createPdfWindow(pdf,box,status,root);
+    return view.controller.ready;
+  }).catch(function(){
+    if(view.closed||activePdfView!==view)return;
+    status.textContent='PDFを開けませんでした';stopPdfView();
   });
 }
+
 function syncBottomSpace() {
   var nav = document.querySelector('.bottom-nav');
   var composer = document.querySelector('#view-chat .chat-compose');
@@ -3862,6 +3979,7 @@ function bindSheetPull(sheet, top) {
     if (dy >= 70 || flick) {
       sheet.style.transform = 'translateY(110%)';
       var ov = sheet.closest('.overlay');
+      if(ov&&ov.id==='detailOverlay')stopPdfView();
       setTimeout(function () {
         if (ov) ov.classList.remove('open');
         sheet.style.transform = '';
