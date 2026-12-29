@@ -183,17 +183,66 @@ function fxCard(){const L=[...fxL()].sort((a,b)=>(a.m-b.m)||(a.d-b.d));const so=
 // 固定費を毎月自動で入れる
 function applyFixed(){let ym=D.set.fixedFrom||CUR,ch=false;while(ym<=CUR){if(!D.fixedDone[ym]){const L=D.ledger[ym]=D.ledger[ym]||[];for(const f of D.fixed)if(!L.some(x=>x.i3===f.i3&&x.i2===f.i2))L.push({id:uid(),i1:f.i1,i2:f.i2,i3:f.i3,inc:+f.inc||0,exp:+f.exp||0,fx:1});D.fixedDone[ym]=1;ch=true}ym=addM(ym,1)}return ch}
 // 保存
-let saveT=null,saving=false;
-function save(){D.updatedAt=new Date().toISOString();LS.set('sk2_data',D);LS.set('sk2_dirty',1);clearTimeout(saveT);saveT=setTimeout(push,1500)}
+let saveT=null,saving=false,saveConflict=false;
+// 保存の前提となるリモート版を控える。端末の時計では競合を判定しない。
+let baseSha=LS.get('sk2_dirty',0)?LS.get('sk2_dirty_base',null):LS.get('sk2_base_sha',null);
+function setBase(v){baseSha=v;sha=v==='missing'?null:v;LS.set('sk2_base_sha',v)}
+function conflict(){saveConflict=true;st('保存失敗（別端末の変更あり。未保存分は端末に保持。確認が必要）')}
+function save(){D.updatedAt=new Date().toISOString();LS.set('sk2_data',D);LS.set('sk2_dirty_base',baseSha);LS.set('sk2_dirty',1);clearTimeout(saveT);saveT=setTimeout(push,1500)}
 function b64(s){return btoa(unescape(encodeURIComponent(s)))}
 function ub64(s){return decodeURIComponent(escape(atob(s.replace(/\n/g,''))))}
 async function gh(path){const r=await fetch(API+path+'?t='+Date.now(),{headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json'},cache:'no-store'});if(r.status===404)return{nf:1};if(!r.ok)throw new Error(r.status);const j=await r.json();let txt=j.content?ub64(j.content):null;if(txt==null&&j.git_url){const g=await fetch(j.git_url,{headers:{Authorization:'Bearer '+tok()}});txt=ub64((await g.json()).content)}return{sha:j.sha,data:JSON.parse(txt)}}
 let loaded=false;
 let bootDone=false;const HADCACHE=!!LS.get('sk2_data',null);
-async function push(){if(!tok()||!loaded||saving)return;saving=true;st('保存中');try{for(let i=0;i<3;i++){const r=await fetch(API+PATH,{method:'PUT',headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:'seikatsu',content:b64(JSON.stringify(D)),...(sha?{sha}:{})})});if(r.status===409||r.status===422){const g=await gh(PATH);sha=g.sha||null;continue}if(!r.ok)throw new Error(r.status);sha=(await r.json()).content.sha;LS.set('sk2_dirty',0);st('保存済み');break}}catch(e){st('保存失敗')}saving=false}
+async function push(){
+ if(!tok()||!loaded||saving||!LS.get('sk2_dirty',0))return;
+ if(saveConflict||!baseSha){conflict();return}
+ saving=true;st('保存中');let saved=false,again=false;
+ try{
+  const body=JSON.stringify(D),expected=baseSha;
+  if(JSON.stringify(LS.get('sk2_data',null))!==body||LS.get('sk2_dirty_base',null)!==expected){conflict();return}
+  for(let i=0;i<3;i++){
+   const r=await fetch(API+PATH,{method:'PUT',headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:'seikatsu',content:b64(body),...(expected==='missing'?{}:{sha:expected})})});
+   if(r.status===409||r.status===422){
+    const g=await gh(PATH),remote=g.nf?'missing':g.sha;
+    // 異なる版に対して全体を上書きしない。時刻が同じ・古い・欠損でも停止。
+    if(remote!==expected){conflict();return}
+    continue;
+   }
+   if(!r.ok)throw new Error(r.status);
+   const next=(await r.json()).content.sha;if(!next)throw new Error('missing sha');
+   setBase(next);saved=true;
+   // 送信中に別タブが別の下書きを保存した場合も、その下書きと基底を消さない。
+   if(JSON.stringify(LS.get('sk2_data',null))!==JSON.stringify(D)||LS.get('sk2_dirty_base',null)!==expected){conflict();return}
+   if(JSON.stringify(D)===body){LS.set('sk2_dirty',0);LS.set('sk2_dirty_base',null);st('保存済み')}
+   else {LS.set('sk2_dirty_base',next);again=true;st('保存中')}
+   break;
+  }
+  if(!saved)st('保存失敗');
+ }catch(e){st('保存失敗')}
+ finally{saving=false;if(again){clearTimeout(saveT);saveT=setTimeout(push,1500)}}
+}
 function st(t){$('st').textContent=t;if(/失敗/.test(t))R166.fail(t==='保存失敗'?'':t);else if(/保存済み|同期済み/.test(t))R166.ok()}
-async function boot(){applyFixed();render();if(!tok()){st('トークン未設定');loaded=false;bootDone=true;render();return}
- try{const g=await gh(PATH);if(g.nf){const o=await gh('seikatsu.json').catch(()=>({nf:1}));if(!o.nf&&!LS.get('sk2_data',null)){D=migrate(o.data);fill()}}else{sha=g.sha;if(!LS.get('sk2_dirty',0)||String(g.data.updatedAt||'')>String(D.updatedAt||'')||(+g.data.importRev||0)>(+D.importRev||0)){D=g.data;fill();LS.set('sk2_data',D);LS.set('sk2_dirty',0)}}loaded=true;if(applyFixed()||LS.get('sk2_dirty',0)||window.migW){window.migW=0;save()}st('同期済み');R166.bkDaily('seikatsu')}catch(e){st('読み込み失敗');}
+async function boot(){render();if(!tok()){applyFixed();st('トークン未設定');loaded=false;bootDone=true;render();return}
+ loaded=false;saveConflict=false;
+ try{
+  const g=await gh(PATH),remote=g.nf?'missing':g.sha,dirty=!!LS.get('sk2_dirty',0),draftBase=LS.get('sk2_dirty_base',null);
+  if(!remote)throw new Error('missing sha');
+  if(g.nf&&baseSha&&baseSha!=='missing')conflict();
+  if(!saveConflict&&dirty&&draftBase!==remote&&!(remote==='missing'&&!draftBase&&!LS.get('sk2_base_sha',null))){
+   // 旧版の未同期データは基底不明なので、内容一致以外は自動上書きしない。
+   if(!g.nf&&JSON.stringify(D)===JSON.stringify(g.data)){setBase(remote);LS.set('sk2_dirty',0);LS.set('sk2_dirty_base',null)}
+   else conflict();
+  }
+  if(!saveConflict){
+   if(g.nf){const o=await gh('seikatsu.json').catch(()=>({nf:1}));if(!o.nf&&!LS.get('sk2_data',null)){D=migrate(o.data);fill()}}
+   else if(!LS.get('sk2_dirty',0)){D=g.data;fill();LS.set('sk2_data',D);LS.set('sk2_dirty',0)}
+   setBase(remote);
+   if(LS.get('sk2_dirty',0))LS.set('sk2_dirty_base',remote);
+  }
+  loaded=true;
+  if(!saveConflict){if(applyFixed()||LS.get('sk2_dirty',0)||window.migW){window.migW=0;save()}st('同期済み');R166.bkDaily('seikatsu')}
+ }catch(e){st('読み込み失敗');}
  try{const[a,p,c,sd]=await Promise.all(['data.json','pachinko.json','chodama.json','data.json'].map(f=>gh(f).catch(()=>({nf:1}))));
   const recs=es=>{const m=new Map();for(const x of es||[]){if(!x||!x.id)continue;const o=m.get(x.id);if(!o||String(x.updatedAt||'')>String(o.updatedAt||''))m.set(x.id,x)}const best=new Map();for(const e of m.values()){if(e.deleted)continue;const key=(e.st&&e.st.recId)||e.id,o=best.get(key);if(!o||String(e.saved||'')>String(o.saved||''))best.set(key,e)}return[...best.values()]};const by={};for(const s of[a,p]){for(const e of recs((s.data&&s.data.entries)||[])){const d=e.date||String(e.saved||'').slice(0,10);if(!d||e.yen==null||!isFinite(+e.yen))continue;const o=by[d]=by[d]||{yen:0,h:0};o.yen+=+e.yen;o.h+=+e.hours>0?+e.hours:0}}slot.byDate=by;
   if(c.data&&c.data.ev){const stores=(a.data&&a.data.stores)||[],sm={};for(const s of stores)sm[s.name]=s;let y=0;for(const e of c.data.ev){if(e.deleted||e.t!=='set'||!e.n)continue;const s=sm[e.store]||{};let per=3.57;if(e.k==='s'&&s.ex)per=100/s.ex;else if(e.k==='p'&&s.val)per=s.val;y+=e.n*per}chodamaYen=Math.round(y*0.95)}
@@ -448,7 +497,16 @@ function vSet(){const s=D.set,F=fuyoInfo(),LP=D.set.loan.items.reduce((a,it)=>a+
 </div>
 `}
 R166.bkReg('seikatsu',{get:()=>D,restore:d=>{D=d;save();render()}});
-let r166b=0;const r166retry=()=>{if(!tok())return;if(!loaded){if(r166b)return;r166b=1;boot().finally(()=>{r166b=0});return}if(LS.get('sk2_dirty',0))push()};
-addEventListener('online',r166retry);addEventListener('focus',r166retry);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r166retry()});
+// 年月日が変わったら、保存通信や編集中の入力を中断せず次の安全な機会に再読込。
+let dayReloading=false;
+function refreshDate(){
+ if(dayReloading)return true;
+ if(document.visibilityState==='hidden'||ymd(new Date())===TD)return false;
+ const el=document.activeElement;
+ if(saving||(el&&(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)||el.isContentEditable)))return true;
+ dayReloading=true;location.reload();return true;
+}
+let r166b=0;const r166retry=()=>{if(refreshDate()||!tok())return;if(!loaded){if(r166b)return;r166b=1;boot().finally(()=>{r166b=0});return}if(LS.get('sk2_dirty',0))push()};
+addEventListener('online',r166retry);addEventListener('focus',r166retry);addEventListener('pageshow',()=>refreshDate());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r166retry()});document.addEventListener('focusout',()=>setTimeout(refreshDate,0));setInterval(refreshDate,30000);
 boot();
 </script></body></html>

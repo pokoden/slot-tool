@@ -3083,19 +3083,19 @@ function loadLog() {
   if (!getTok()) { renderLog(); return; }
   var n = jstNow();
   var ym = n.ymd.slice(0, 7);
-  var prev = previousMonth(ym), seq=++state.logReadSeq;
+  var prev = previousMonth(ym), seq=++state.logReadSeq, currentMissing=false, repoConfirmed=false;
   state.giji=[];state.gijiStatus='loading';
   state.gijiPrevMonth=prev;state.gijiPrevStatus='loading';state.gijiPrev=[];
   renderLog();
   function currentPaint(){if(seq===state.logReadSeq&&state.tab==='log')renderLog();}
   return Promise.all([
-    apiGetText('log/giji-' + ym + '.md').then(function (x) { if(seq===state.logReadSeq){state.giji=parseGiji(x.text);state.gijiStatus='ready';currentPaint();} }).catch(function () { if(seq===state.logReadSeq){state.giji=[];state.gijiStatus='error';currentPaint();} }),
-    apiGetText('log/giji-' + prev + '.md').then(function (x) { if(seq===state.logReadSeq){state.gijiPrev = parseGiji(x.text);state.gijiPrevStatus='ready';} }).catch(function (e) { if(seq===state.logReadSeq){state.gijiPrev=[];state.gijiPrevStatus=e&&e.code===404?'missing':'error';} }),
+    apiGetText('log/giji-' + ym + '.md').then(function (x) { if(seq===state.logReadSeq){state.giji=parseGiji(x.text);state.gijiStatus='ready';currentPaint();} }).catch(function (e) { if(seq===state.logReadSeq){state.giji=[];if(e&&e.code===404){currentMissing=true;}else{state.gijiStatus='error';currentPaint();}} }),
+    apiGetText('log/giji-' + prev + '.md').then(function (x) { if(seq===state.logReadSeq){state.gijiPrev = parseGiji(x.text);state.gijiPrevStatus='ready';repoConfirmed=repoConfirmed||!!x.sha;} }).catch(function (e) { if(seq===state.logReadSeq){state.gijiPrev=[];state.gijiPrevStatus=e&&e.code===404?'missing':'error';} }),
     apiGetText('log/talklog-board.md').then(function (x) { if(seq===state.logReadSeq)state.talklogs.board=parseTalklog(x.text); }).catch(function () {}),
     apiGetText('log/talklog-app.md').then(function (x) { if(seq===state.logReadSeq)state.talklogs.app=parseTalklog(x.text); }).catch(function () {}),
-    apiGetText('share.md').then(function (x) { if(seq===state.logReadSeq){state.share=x.text;state.shareSha=x.sha;} }).catch(function () { if(seq===state.logReadSeq)state.share=''; }),
+    apiGetText('share.md').then(function (x) { if(seq===state.logReadSeq){state.share=x.text;state.shareSha=x.sha;repoConfirmed=repoConfirmed||!!x.sha;} }).catch(function () { if(seq===state.logReadSeq)state.share=''; }),
     state.reqsLoaded ? Promise.resolve() : loadRequests()
-  ]).then(function () { if(seq===state.logReadSeq){state.loaded.log=true;renderLog();} }).catch(function () { if(seq===state.logReadSeq)renderLog(); });
+  ]).then(function () { if(seq===state.logReadSeq){if(currentMissing)state.gijiStatus=repoConfirmed?'ready':'error';state.loaded.log=true;renderLog();} }).catch(function () { if(seq===state.logReadSeq){if(currentMissing)state.gijiStatus='error';renderLog();} });
 }
 var MEMORY_SECTIONS_AI=['人となり・個性','役割・担当','環境・能力・制約','連携・連絡','経験・学び・考え方','記憶・引き継ぎ','専用カード','関連議事録'];
 var MEMORY_SECTIONS_KOSUKE=['人となり・好み','伝え方・接し方','判断軸・仕事の進め方','生活・活動・環境','承認・権限','関連カード','関連議事録'];

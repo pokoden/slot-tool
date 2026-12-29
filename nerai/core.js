@@ -40,7 +40,7 @@ const isNumT=x=>/^\d[\d,]*$/.test(nz(x));
 function dateLast(line,sep){const C=[];if(sep==='\t')C.push(line.split('\t'));else C.push(splitLine(line,','));C.push(nz(line).split(' '));
  for(const c of C){const r=dateLast1(c.map(x=>nz(x).replace(/^"(.*)"$/,'$1')));if(r)return r}return null}
 function dateLast1(q){q=q.slice();while(q.length&&q[q.length-1]==='')q.pop();const L=q.length;if(L<7)return null;let d=normDate(q[L-1]);
- if(!d){const m=q[L-1].match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/);if(m)d=normDate(new Date().getFullYear()+'/'+m[1]+'/'+m[2])}
+ if(!d){const m=q[L-1].match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/);if(m){const td=new Date(Date.now()+9*3600000).toISOString().slice(0,10),tom=addDay(td,1),y=+td.slice(0,4),md=String(+m[1]).padStart(2,'0')+'-'+String(+m[2]).padStart(2,'0');d=tom.slice(5)===md?tom:normDate(y+'/'+m[1]+'/'+m[2]);if(d&&d>tom)d=normDate((y-1)+'/'+m[1]+'/'+m[2])}}/* 年なしは日本時間の明日まで。年末の明日と年初の前年を区別 */
  if(!d)return null;const st=q[L-2];
  for(let i=1;i+3<L-2;i++)if(isNumT(q[i])&&isNumT(q[i+1])&&isNumT(q[i+2])&&isNumT(q[i+3]))return[d,st,q.slice(0,i).join(' '),q[i],q[i+1],q[i+2],q[i+3]];
  return null}
