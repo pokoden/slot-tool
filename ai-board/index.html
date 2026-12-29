@@ -2956,7 +2956,7 @@ function renderLog() {
 
 /* ===== 知識本（grok/） ===== */
 var BOOK_INDEX = '00_もくじ.md';
-var BOOK_PATH_RE = /^grok\/[^\/\\]+\.md$/;
+var BOOK_PATH_RE = /^grok\/([A-Za-z0-9_-]+\/)?[^\/\\]+\.md$/;
 function bookSafeName(name) {
   var n = String(name || '').trim();
   if (/\.md$/i.test(n)) n = n.slice(0, -3).trim();
@@ -2966,7 +2966,7 @@ function bookSafeName(name) {
   return n + '.md';
 }
 function bookTitle(name) {
-  return String(name || '').replace(/\.md$/i, '');
+  return String(name || '').replace(/^.*\//, '').replace(/\.md$/i, '');
 }
 function renderBookMd(text) {
   var lines = String(text || '').split(/\r?\n/).map(function (ln) {
@@ -2995,6 +2995,11 @@ function loadBooks(force) {
   return apiGetJson('grok', null).then(function (r) {
     var arr = (r && Array.isArray(r.json)) ? r.json : [];
     state.books = arr.filter(function (x) { return x && x.type === 'file' && /\.md$/i.test(x.name) && x.name.indexOf('/') < 0; }).map(function (x) { return x.name; });
+    return apiGetJson('grok/shiori', null).then(function (r2) {
+      var arr2 = (r2 && Array.isArray(r2.json)) ? r2.json : [];
+      arr2.filter(function (x) { return x && x.type === 'file' && /\.md$/i.test(x.name) && x.name.indexOf('/') < 0; }).forEach(function (x) { state.books.push('shiori/' + x.name); });
+    }).catch(function () {});
+  }).then(function () {
     return apiGetText('grok/' + BOOK_INDEX).then(function (x) { state.bookIndex = parseBookIndex(x.text); }).catch(function () { state.bookIndex = null; });
   }).then(function () { return state.books; });
 }
@@ -3045,8 +3050,8 @@ function renderBooksHtml() {
   return h;
 }
 function openBook(name) {
-  var safe = bookSafeName(name);
-  if (!safe || safe !== name) { showToast('この本は開けません'); return; }
+  var safe = String(name || '');
+  if (!BOOK_PATH_RE.test('grok/' + safe) || safe.indexOf('..') >= 0) { showToast('この本は開けません'); return; }
   var path = 'grok/' + safe;
   apiGetText(path).then(function (x) {
     state.cardCache[path] = x;
