@@ -1033,6 +1033,42 @@ details.fold[open] summary::before { content: "▼ "; }
 .wsp { height: 8px; }
 .teiki a { color: #175CD3; }
 
+/* KAYニュース：固定デザイン。原稿由来のCSSは使わない。 */
+.kay-news { --kn-navy:#1b365d; --kn-light:#f4f7fb; --kn-line:#dce4ef; --kn-warn:#92400e; color:#1e293b; font-size:15px; line-height:1.6; overflow-wrap:anywhere; min-width:0; }
+.kay-news * { box-sizing:border-box; }
+.kay-news .kn-wrap { max-width:520px; margin:0 auto; }
+.kay-news .kn-hero { color:#fff; background:var(--kn-navy); border-radius:14px; padding:17px 16px; margin:0 0 16px; }
+.kay-news .kn-hero h1 { margin:0 0 7px; font-size:22px; line-height:1.35; color:inherit; }
+.kay-news .kn-hero-meta,.kay-news .kn-eyebrow { color:#f1f5f9; font-size:13px; line-height:1.55; }
+.kay-news .kn-eyebrow { margin-bottom:5px; }
+.kay-news .kn-section-title { font-weight:700; font-size:17px; color:var(--kn-navy); margin:18px 0 9px; padding-bottom:5px; border-bottom:2px solid var(--kn-navy); }
+.kay-news .kn-card,.kay-news .kn-summary-card,.kay-news .kn-legend,.kay-news .kn-link-card { background:#fff; border:1px solid var(--kn-line); border-radius:13px; padding:13px 14px; margin:0 0 11px; min-width:0; }
+.kay-news .kn-card-head,.kay-news .kn-summary-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:0 0 8px; font-weight:700; }
+.kay-news .kn-card-title { font-weight:700; font-size:17px; line-height:1.4; color:#142640; }
+.kay-news .kn-summary-card { border-left:4px solid var(--kn-navy); }
+.kay-news .kn-summary-card.kn-warn,.kay-news .kn-next-step.kn-warn,.kay-news .kn-link-card.kn-warn-link,.kay-news .kn-note { background:#fff7e6; border-color:#efdbb6; color:#633a06; }
+.kay-news .kn-summary-card.kn-warn { border-left-color:#b45309; }
+.kay-news .kn-card p,.kay-news .kn-summary-card p,.kay-news .kn-legend p { margin:0 0 8px; }
+.kay-news .kn-card p:last-child,.kay-news .kn-summary-card p:last-child,.kay-news .kn-legend p:last-child { margin-bottom:0; }
+.kay-news ul,.kay-news ol { margin:0 0 10px; padding-left:21px; }
+.kay-news li { margin:0 0 7px; padding:0; }
+.kay-news ul.kn-clean { padding-left:18px; list-style:disc; }
+.kay-news .kn-clean li::marker { color:var(--kn-navy); }
+.kay-news .kn-warn-dots li::marker { color:#b45309; }
+.kay-news .kn-next-step { padding:10px 11px; margin:8px 0 0; background:var(--kn-light); border-radius:9px; font-size:14px; }
+.kay-news .kn-note { padding:11px 13px; border:1px solid #efdbb6; border-radius:10px; margin:10px 0; font-size:14px; }
+.kay-news .kn-badge { display:inline-block; border-radius:999px; font-size:12px; font-weight:700; padding:1px 8px; vertical-align:middle; background:#e8edf5; color:#334155; white-space:nowrap; }
+.kay-news .kn-badge-ok { background:#dce8f8; color:var(--kn-navy); }
+.kay-news .kn-badge-warn { background:#fdecc8; color:var(--kn-warn); }
+.kay-news .kn-legend { font-size:14px; }
+.kay-news a { color:#1756a0; overflow-wrap:anywhere; }
+.kay-news .kn-link-card { display:block; text-decoration:none; color:inherit; }
+.kay-news .kn-link-title { display:block; color:var(--kn-navy); font-weight:700; margin-top:3px; }
+.kay-news .kn-link-domain { display:block; color:#374151; font-size:12px; }
+.kay-news footer { text-align:center; color:#374151; font-size:13px; margin-top:18px; }
+.kay-news details { padding:6px 0; }
+.kay-news summary { cursor:pointer; font-weight:700; }
+
 
 /* 添付は入力欄にURLを出さず、チップで見せる */
 .attach-strip {
@@ -2218,7 +2254,81 @@ function splitSections(md, level) {
   }
   return secs;
 }
+// その他ニュースだけに適用する固定の表示処理。原稿は従来どおり share-teiki.md が正本。
+function isKayNewsHtml(body) {
+  return /^\s*(?:<!--\s*kay-news-html:v1\s*-->\s*)?(?:<!doctype\s+html\s*>|<html(?:\s|>)|<div\s+class=["']wrap["'])/i.test(String(body||''));
+}
+function kayNewsInline(raw) {
+  // 画像の自動読込を行わない。既存の安全な文字・リンク整形を再利用する。
+  return mdInline(String(raw||'').replace(/!\[/g,'['));
+}
+function kayNewsSafeHref(raw) {
+  try { var u=new URL(String(raw||'')); return u.protocol==='https:'&&!u.username&&!u.password?u.href:null; }
+  catch(e) { return null; }
+}
+function kayNewsCleanNode(node) {
+  if(node.nodeType===3)return esc(node.nodeValue);
+  if(node.nodeType!==1)return '';
+  var tag=node.tagName.toLowerCase();
+  var allowed=['div','header','footer','section','h1','h2','h3','h4','p','span','strong','b','em','i','small','a','ul','ol','li','br','details','summary'];
+  if(allowed.indexOf(tag)<0)return '';
+  var classes=['wrap','hero','eyebrow','hero-meta','section-title','badge','badge-ok','badge-warn','summary-card','summary-head','warn','legend','card','card-head','card-title','clean','warn-dots','next-step','link-card','warn-link','link-title','link-domain'];
+  var names=String(node.getAttribute('class')||'').split(/\s+/).filter(function(c){return classes.indexOf(c)>=0;}).map(function(c){return 'kn-'+c;});
+  var attr=names.length?' class="'+names.join(' ')+'"':'';
+  if(tag==='br')return '<br>';
+  if(tag==='a') {
+    var href=kayNewsSafeHref(node.getAttribute('href'));
+    if(href)attr+=' href="'+esc(href)+'" target="_blank" rel="noopener noreferrer"';
+    else tag='span';
+  }
+  // 文字・固定タグ・固定クラス・HTTPS以外の属性は一切移さない。
+  return '<'+tag+attr+'>'+Array.prototype.map.call(node.childNodes,kayNewsCleanNode).join('')+'</'+tag+'>';
+}
+function kayNewsHtmlRoot(body) {
+  if(!isKayNewsHtml(body)||String(body).length>150000)return null;
+  // templateの内容は非活性。入力のscript/style/iframe等は挿入しない。
+  var tpl=document.createElement('template');tpl.innerHTML=String(body);
+  var root=tpl.content.querySelector('.wrap');
+  return root&&root.tagName.toLowerCase()==='div'?root:null;
+}
+function kayNewsMarkdown(body) {
+  var lines=String(body||'').split(/\r?\n/), head='', meta=[], sections=[], cur=null, notes=[], intro=[];
+  function inline(s){return kayNewsInline(s);}
+  lines.forEach(function(raw){
+    var t=raw.trim(), m;
+    if(!t||/^<!--.*-->$/.test(t))return;
+    if(!head&&!cur&&(m=t.match(/^◆◆\s*(.*)$/))){head=m[1];return;}
+    if(!cur&&/^最終確認\s*[：:]/.test(t)){meta.push(t);return;}
+    if((m=t.match(/^(?:◇|◆|#{1,6})\s*(.+)$/))){cur={title:m[1],lines:[]};sections.push(cur);return;}
+    if(/^※/.test(t)){if(cur)cur.lines.push({type:'note',text:t});else notes.push(t);return;}
+    var entry={type:/^(?:影響|次の一手|対応|注意)\s*[：:]/.test(t)?'next':'line',text:t.replace(/^[-*・]\s+/,'')};
+    if(cur)cur.lines.push(entry);else intro.push(entry);
+  });
+  function entries(items){
+    var html='', list=[];
+    function flush(){if(list.length){html+='<ul class="kn-clean">'+list.map(function(e){return '<li>'+inline(e)+'</li>';}).join('')+'</ul>';list=[];}}
+    items.forEach(function(e){if(e.type==='line'){list.push(e.text);return;}flush();html+='<div class="kn-'+(e.type==='note'?'note':'next-step')+'">'+inline(e.text)+'</div>';});flush();return html;
+  }
+  var html='<div class="kn-wrap"><header class="kn-hero"><h1>'+inline(head||'その他ニュース')+'</h1>'+meta.map(function(t){return '<div class="kn-hero-meta">'+inline(t)+'</div>';}).join('')+'</header>';
+  if(intro.length)html+='<div class="kn-card">'+entries(intro)+'</div>';
+  if(sections.length)html+='<div class="kn-section-title">今日のニュース</div>';
+  sections.forEach(function(s){html+='<section class="kn-card"><h2 class="kn-card-head kn-card-title">'+inline(s.title)+'</h2>'+entries(s.lines)+'</section>';});
+  notes.forEach(function(t){html+='<div class="kn-note">'+inline(t)+'</div>';});
+  return html+'</div>';
+}
+function renderKayNews(body) {
+  if(isKayNewsHtml(body)){
+    var root=kayNewsHtmlRoot(body);
+    if(root)return '<div class="kay-news">'+kayNewsCleanNode(root)+'</div>';
+    return '<div class="kay-news"><p class="kn-note">ニュースのHTML形式を確認できませんでした。</p></div>';
+  }
+  return '<div class="kay-news">'+kayNewsMarkdown(body)+'</div>';
+}
 function newsLead(body) {
+  if (isKayNewsHtml(body)) {
+    var root = kayNewsHtmlRoot(body), meta = root && root.querySelector('.hero-meta');
+    return meta ? meta.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) : '整形ニュースを開く';
+  }
   var lines = String(body || '').split('\n').map(function (l) { return l.trim(); }).filter(function (l) {
     return l && l.indexOf('<!--') !== 0 && l.indexOf('▶') !== 0 && l.indexOf('#') !== 0;
   });
@@ -3650,7 +3760,10 @@ function bindUi() {
     if (news) {
       var cards = $('newsList')._cards || [];
       var item = cards.filter(function (n) { return n.id === news.getAttribute('data-news'); })[0];
-      if (item) openDetail(item.title, '<div class="teiki">' + renderShareMd(item.body, null, item.title) + '</div>');
+      if (item) {
+        var rich = item.title === 'その他ニュース' || (item.title === 'イベント報告' && isKayNewsHtml(item.body));
+        openDetail(item.title, rich ? renderKayNews(item.body) : '<div class="teiki">' + renderShareMd(item.body, null, item.title) + '</div>');
+      }
       return;
     }
     if (e.target.closest('[data-now-retry]')) { loadNowData(); return; }
