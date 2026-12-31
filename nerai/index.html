@@ -148,7 +148,7 @@ document.addEventListener('focusin',ev=>{const e=ev.target;if(!isN(e))return;fe=
 document.addEventListener('click',ev=>{const e=ev.target;if(e!==fe||Date.now()-ft>500)return;fe=null;toEnd(e)},true);
 let se=null;document.addEventListener('focusin',ev=>{if(isN(ev.target))se=ev.target},true);document.addEventListener('selectionchange',()=>{const e=se;if(!e||document.activeElement!==e||Date.now()-ft>500)return;se=null;toEnd(e)})})();
 </script>
-<script src="core.js?v=112"></script><script src="auto.js?v=105"></script>
+<script src="core.js?v=112"></script><script src="setei.js?v=1"></script><script src="auto.js?v=105"></script>
 <script src="layouts.js?v=1"></script>
 <script src="check.js?v=2"></script>
 <script>
@@ -158,7 +158,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const API='https://api.github.com/repos/pokoden/tool-data/';
 const tok=()=>LS.get('v2_token','');
-const TABS=[['imp','取り込み'],['ken','日別集計'],['kb','項目別集計'],['tou','当日'],['zu','図面'],['ana','台分析'],['ner','狙い'],['np','各種数値設定'],['sc','標準指数チェック'],['set','設定']];
+const TABS=[['imp','取り込み'],['ken','日別集計'],['kb','項目別集計'],['tou','当日'],['zu','図面'],['ana','台分析'],['ner','狙い'],['sei','設定推定'],['np','各種数値設定'],['sc','標準指数チェック'],['set','設定']];
 let tab=LS.get('nr_tab','imp');if(!TABS.some(t=>t[0]===tab&&!t[2]))tab='imp';
 // 状態
 let anDirty=false,zuDirty=false;
@@ -215,7 +215,7 @@ window.go=t=>{if(t!==tab&&anDirty){clearTimeout(asT);asRun()}if(zuDirty&&t!==tab
 function render(){if(tab==='pc')tab='ner';if(S.loaded)npApply();nav();const m=$('main');
  if(!S.loaded){m.innerHTML=`<div class="card"><h2>読み込めなかったよ</h2><p class="note ng">${esc(S.loadErr)}</p><button class="b" onclick="reload()">もう一度読む</button></div>${tokCard()}`;return}
  try{if(tab==='imp')return impPage();if(tab==='set')return setPage();if(tab==='tou')return touPage();
- if(tab==='ana')return anaPage();if(tab==='np')return npPage();if(tab==='sc')return scPage();if(tab==='ner')return nerPage();if(tab==='zu')return zuPage();if(tab==='ken')return kenPage();if(tab==='kb')return kbPage();if(tab==='pc')return pcPage()}
+ if(tab==='ana')return anaPage();if(tab==='np')return npPage();if(tab==='sc')return scPage();if(tab==='ner')return nerPage();if(tab==='sei')return seiPage();if(tab==='zu')return zuPage();if(tab==='ken')return kenPage();if(tab==='kb')return kbPage();if(tab==='pc')return pcPage()}
  catch(e){m.innerHTML=`<div class="card"><h2>表示できなかったよ</h2><p class="note ng">${esc(e&&e.message||e)}</p><button class="b" onclick="bust();render()">もう一度</button></div>`}}
 window.reload=async()=>{$('main').innerHTML='<div class="card">読み込み中…</div>';try{await loadAll()}catch(e){S.loadErr=e.message}render()};
 
@@ -1189,6 +1189,89 @@ ${kenCal()}
 <p class="note">店舗機種単位</p><div class="chips"><button class="${kn.ag?'on':''}" onclick="kn.ag=kn.ag?0:1;kenPage()">店舗機種合計数値のみ</button></div>
 <div class="row"><label>並び ${sel('so',(['d-','d+','g-','g+','ps-','ps+'].includes(kn.so)?[]:[[kn.so,'']]).concat([['d-','日付が新しい順'],['d+','日付が古い順'],['g-','回転が多い順'],['g+','回転が少ない順'],['ps-','合算が良い順'],['ps+','合算が悪い順']]),kn.so)}</label><button class="b sub" onclick="knSo('def')">標準の並びに戻す</button></div></div>
 <div id="kres"></div>`;kenRes()}
+// ===== 設定推定・分析（隔離版 iso/juggler-estimate。翠の決定 2026-12-31）=====
+// 独立画面。狙いタブの印・点数・狙い順には触らない。計算は setei.js（window.NeraiSetei）だけを使う。
+let sei=Object.assign({st:'',m:'',from:'',to:'',tai:'',so:'d-',open:''},LS.get('nr_sei',{}));
+// 以前の既定順が端末に保存されていても、一度だけ新しい既定順（日付降順・台番昇順）にする
+if(!sei.dateSort){if(sei.so==='mean-')sei.so='d-';sei.dateSort=1}
+const seiTxt=v=>String(v??'');
+const seiCmp=(a,b)=>{a=seiTxt(a);b=seiTxt(b);return a<b?-1:a>b?1:0};
+// 台番は0以上の整数を数値として扱う。数値でない台番は後ろに置く
+const seiIsTai=v=>/^\d+$/.test(seiTxt(v).trim());
+const seiNormTai=v=>{const s=seiTxt(v).trim();return /^\d+$/.test(s)?s.replace(/^0+(?=\d)/,''):s};
+const seiTaiCmp=(a,b)=>{const an=seiIsTai(a),bn=seiIsTai(b);
+ if(an&&bn){const x=seiNormTai(a),y=seiNormTai(b);return x.length-y.length||seiCmp(x,y)}
+ if(an)return -1;if(bn)return 1;return seiCmp(seiTxt(a).trim(),seiTxt(b).trim())};
+const seiTai=(tai,t)=>{tai=seiTxt(tai).trim();if(!tai)return true;if(t==null)return false;const s=seiNormTai(t),n=seiIsTai(t);
+ return tai.split(/[\s,、]+/).filter(Boolean).some(x=>{const m=x.match(/^(\d+)-(\d+)$/);return m?n&&seiTaiCmp(s,m[1])>=0&&seiTaiCmp(s,m[2])<=0:s===seiNormTai(x)})};
+const seiValue=(v,group=false)=>{if(v==null||v===''||(typeof v==='number'&&!Number.isFinite(v)))return '—';
+ if(group){const n=Number(v);if(String(v).trim()!==''&&Number.isFinite(n))return esc(n.toLocaleString())}return esc(v)};
+// setei.js と同じ対象店舗の判定
+const seiTargetStore=s=>NeraiSetei.TARGET_STORES.includes(seiTxt(s).normalize('NFKC').replace(/\s+/g,' ').trim());
+let seiView={stores:[],machines:[],show:[],last:''};
+function seiPage(){const R=S.rows.filter(r=>seiTargetStore(r.s));
+ if(sei.st&&!seiTargetStore(sei.st))sei.st='';
+ LS.set('nr_sei',sei);
+ const dates=[...new Set(R.map(r=>seiTxt(r.d)))].sort(seiCmp);const last=dates[dates.length-1]||'';
+ if(!sei.from&&!sei.to&&last){sei.from=sei.to=last}
+ const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);
+ const machines=[...new Set(R.filter(r=>!sei.st||r.s===sei.st).map(r=>r.m))].sort((a,b)=>a.localeCompare(b,'ja'));
+ if(sei.m&&!machines.includes(sei.m))sei.m='';
+ let rows=R.filter(r=>(!sei.st||r.s===sei.st)&&(!sei.m||r.m===sei.m)&&(!sei.from||seiCmp(r.d,sei.from)>=0)&&(!sei.to||seiCmp(r.d,sei.to)<=0)&&seiTai(sei.tai,r.t));
+ const est=rows.map(r=>({r,e:NeraiSetei.estimateRow(r)}));
+ const so=seiTxt(sei.so);
+ const key=new Map([['mean-',x=>x.e.mean],['mean+',x=>x.e.mean],['p4-',x=>x.e.p4],['p5-',x=>x.e.p5],['g-',x=>x.r.g]]);
+ const num=v=>{if(v==null||(typeof v==='string'&&v.trim()===''))return null;const n=Number(v);return Number.isFinite(n)?n:null};
+ const tail=(a,b)=>seiCmp(b.r.d,a.r.d)||seiTaiCmp(a.r.t,b.r.t)||seiCmp(a.r.s,b.r.s)||seiCmp(a.r.m,b.r.m)||seiCmp(a.r.t,b.r.t)||seiCmp(a.r.g,b.r.g)||seiCmp(a.r.bb,b.r.bb)||seiCmp(a.r.rb,b.r.rb);
+ est.sort((a,b)=>{
+  if(so==='t+')return seiTaiCmp(a.r.t,b.r.t)||tail(a,b);
+  const k=key.get(so);if(!k)return tail(a,b);
+  const va=num(k(a)),vb=num(k(b));
+  if(va==null||vb==null){if(va==null&&vb==null)return tail(a,b);return va==null?1:-1}
+  return (so.endsWith('+')?va-vb:vb-va)||tail(a,b)});
+ const LIM=300,show=est.slice(0,LIM),nEst=est.filter(x=>x.e.estimated).length;
+ seiView={stores,machines,show,last};
+ const chip=(v,label,i)=>`<button type="button" class="${sei.st===v?'on':''}" data-sei-action="store" data-sei-index="${i}">${esc(label)}</button>`;
+ const body=show.map(({r,e},i)=>{const f=NeraiSetei.formatEstimate(e);const id=r.d+'|'+r.s+'|'+r.m+'|'+r.t;const open=sei.open===id;
+  const main=e.estimated?`<td>${f.mean}</td><td>${f.variance}</td><td>${f.sd}</td><td>${f.p4}</td><td>${f.p5}</td>`
+   :`<td colspan="5" class="l" style="color:#888">${esc(e.flag)}</td>`;
+  const det=open?`<tr><td colspan="13" class="l" style="white-space:normal;background:#f6f7fa"><div class="sei-detail">${e.estimated
+    ?`設定1〜6の推定確率：${f.p.map((p,i)=>'設定'+(i+1)+' '+p).join('／')}<br>推定機械割 ${f.payout}（実戦時の期待収益ではない）／確率表 ${esc(e.table||'')}（${esc(e.tableVersion||'')}）／事前分布 ${esc(e.prior)}`
+    :'推定なし：'+esc(e.flag)}</div></td></tr>`:'';
+  return`<tr><td class="fix">${esc(r.t)}</td><td>${+r.d.slice(5,7)}/${+r.d.slice(8,10)}</td><td class="l">${esc(stShort(r.s))}</td><td class="l"><span class="mn" title="${esc(r.m)}">${esc(r.m)}</span></td><td>${seiValue(r.g,true)}</td><td>${seiValue(r.bb)}</td><td>${seiValue(r.rb)}</td>${main}<td><button class="b sub" style="margin:0;padding:2px 8px;font-size:12px" data-sei-action="detail" data-sei-index="${i}">${open?'閉じる':'詳細'}</button></td></tr>${det}`}).join('');
+ $('main').innerHTML=`<div class="card" data-sei-root><h2>🎰 設定推定・分析</h2>
+<p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。ジャグラーガールズSSの過去データ2,616行は、取り込み時に機種名が変わった可能性があり、最初からSSだったか確認できていません。</p>
+<p class="note">店舗</p><div class="chips">${chip('','対象3店舗',-1)}${stores.map((s,i)=>chip(s,stShort(s),i)).join('')}</div>
+<div class="row"><label>機種 <select data-sei-change="m"><option value="">すべての機種</option>${machines.map((m,i)=>`<option value="${i}" ${m===sei.m?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
+<div class="row"><label>日付 <input type="date" value="${esc(sei.from)}" data-sei-change="from"> 〜 <input type="date" value="${esc(sei.to)}" data-sei-change="to"></label><button type="button" class="b sub" data-sei-action="latest">最新日</button></div>
+<div class="row"><label>台番 <input value="${esc(sei.tai)}" placeholder="例 401 405-410" style="width:150px" data-sei-change="tai"></label>
+<label>並び <select data-sei-change="so">${[['d-','日付が新しい順・台番順'],['mean-','平均推定設定が高い順'],['mean+','平均推定設定が低い順'],['p4-','設定4以上が高い順'],['p5-','設定5以上が高い順'],['g-','総Gが多い順'],['t+','台番順']].map(([k,x])=>`<option value="${k}" ${k===sei.so?'selected':''}>${x}</option>`).join('')}</select></label></div>
+<p class="note">${est.length>LIM?`${est.length.toLocaleString()}件中${show.length}件を表示`:`${est.length.toLocaleString()}件`}（推定できた ${nEst.toLocaleString()}件）${est.length>LIM?'／条件を絞ってね':''}</p>
+${show.length?`<div class="tw"><table><thead><tr><th class="fix">台番</th><th>日付</th><th class="l">店舗</th><th class="l">機種</th><th>総G</th><th>BB</th><th>RB</th><th>平均<br>推定設定</th><th>分散</th><th>標準<br>偏差</th><th>設定4<br>以上</th><th>設定5<br>以上</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`:'<p class="note">条件に合うデータがないよ</p>'}
+<style>
+[data-sei-root] .row{max-width:100%}
+[data-sei-root] .row label{max-width:100%;min-width:0}
+[data-sei-root] .row:has(select[data-sei-change="m"]) label{display:flex;align-items:center;gap:6px;width:100%}
+[data-sei-root] select[data-sei-change="m"]{flex:1 1 0;width:0;min-width:0;max-width:100%}
+[data-sei-root] .mn{white-space:normal;width:8em;max-width:8em;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+[data-sei-root] td[colspan="13"] .sei-detail{position:sticky;left:8px;box-sizing:border-box;max-width:calc(100vw - 70px);white-space:normal;overflow-wrap:anywhere}
+</style></div>`}
+// 画面内の操作は data 属性の番号だけで受け取り、機種名などをHTMLの実行コードに埋め込まない
+document.addEventListener('click',ev=>{
+ const el=ev.target&&ev.target.closest?ev.target.closest('[data-sei-root] [data-sei-action]'):null;if(!el)return;
+ const action=el.getAttribute('data-sei-action'),i=Number(el.getAttribute('data-sei-index'));
+ if(action==='store'){if(i===-1)sei.st='';else if(Number.isInteger(i)&&seiView.stores[i]!==undefined)sei.st=seiView.stores[i];else return;sei.open='';}
+ else if(action==='latest'){sei.from=sei.to=seiView.last;}
+ else if(action==='detail'){const x=seiView.show[i];if(!x)return;const r=x.r,id=r.d+'|'+r.s+'|'+r.m+'|'+r.t;sei.open=sei.open===id?'':id;}
+ else return;
+ seiPage()});
+document.addEventListener('change',ev=>{
+ const el=ev.target&&ev.target.closest?ev.target.closest('[data-sei-root] [data-sei-change]'):null;if(!el)return;
+ const k=el.getAttribute('data-sei-change');
+ if(k==='m'){if(el.value==='')sei.m='';else{const i=Number(el.value);if(!Number.isInteger(i)||seiView.machines[i]===undefined)return;sei.m=seiView.machines[i]}sei.open='';}
+ else if(k==='from'||k==='to'||k==='tai'||k==='so')sei[k]=el.value;
+ else return;
+ seiPage()});
 // 下の表は全行を一度に見られる（もっと見るなし）。画面に見えている行の前後だけ描いて、スクロールで入れ替える
 const KRH=30,KBUF=40;let KV=null;
 // 台番列の幅：この表に出る一番長い台番・状態ラベルがちょうど入る幅（折り返しなし）
