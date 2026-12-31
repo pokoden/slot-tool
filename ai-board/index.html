@@ -1802,7 +1802,7 @@ function safeHttpUrl(raw) {
     return /^(https?):$/.test(u.protocol) && !u.username && !u.password ? u : null;
   } catch(e){return null;}
 }
-function privateBoardPath(url) {
+function privateBoardPath(url,allowLegacyStorage) {
   var u = safeHttpUrl(url);
   if(!u || u.origin!=='https://github.com' || u.pathname.indexOf('/pokoden/ai-board/blob/main/')!==0) return null;
   var p;
@@ -1810,6 +1810,8 @@ function privateBoardPath(url) {
   if(!p || /[\\?#\u0000-\u001f]/.test(p) || p.split('/').some(function(part){return !part||part==='.'||part==='..'||/(?:vault|secret|token|password|credential|key-vault)/i.test(part);}))return null;
   // Restrict new internal reading to the shared record/card/file trees and public-to-team root text documents.
   if(/^(?:README|share|share-teiki|board|talk)\.md$/.test(p))return p;
+  // Legacy references are readable only via the authenticated storage index; never reactivate the old tabs.
+  if(allowLegacyStorage&&(/^cards\/[A-Za-z0-9_-]+\.md$/.test(p)||/^hikitsugi\/(?:azusa|sui|yui|shiori|kosuke)\.md$/.test(p)))return p;
   if(/^files\//.test(p))return /\.[A-Za-z0-9]{1,12}$/.test(p)?p:null;
   if(/^archive\/storage\/(?:common|azusa|sui|yui|shiori)\//.test(p))return /\.[A-Za-z0-9]{1,12}$/.test(p)?p:null;
   if(!/^(?:pdca|grok|log|archive)\//.test(p))return null;
@@ -1948,7 +1950,7 @@ function renderJobCards(){var box=$('jobsList');if(!kayJobData)return;var opened
 function loadJobCards(){var box=$('jobsList'),seq=++kayJobSeq;if(!getTok()){box.innerHTML='<div class="empty">接続設定が必要です</div>';return;}box.innerHTML='<div class="empty">ジョブカードを読み込んでいます</div>';kayJobData=null;return Promise.all(['common'].concat(KAY_MEMBERS.map(function(m){return m[0];})).map(function(id){return readJobFile(id).then(function(o){return [id,o];});})).then(function(entries){if(seq!==kayJobSeq)return;var next=Object.fromEntries(entries);var commonIds=new Set(next.common.rules.map(function(r){return r.id;}));KAY_MEMBERS.forEach(function(m){if(next[m[0]].rules.some(function(r){return commonIds.has(r.id);}))throw Error('ambiguous id');});kayJobData=next;renderJobCards();}).catch(function(){if(seq===kayJobSeq)box.innerHTML='<div class="empty">ジョブカードを取得できませんでした。<button class="mini-btn" type="button" data-kay-retry>再読み込み</button></div>';});}
 function renderStorage(){var box=$('storageList');box.innerHTML=KAY_STORAGE.map(function(m){return '<details class="kay-section" data-storage-root="'+m[0]+'"><summary>'+m[1]+'</summary><div class="kay-section-body kay-storage-files"></div></details>';}).join('');box.querySelectorAll('details').forEach(function(d){d.addEventListener('toggle',function(){if(d.open)loadStorageFolder(d,'archive/storage/'+d.dataset.storageRoot);});});}
 function safeStoragePath(p){return /^archive\/storage\/(common|azusa|sui|yui|shiori)(\/|$)/.test(p)&&!p.split('/').some(function(t){return !t||t==='.'||t==='..'||/[?#\\\u0000-\u001f]/.test(t)||/(vault|secret|token|password|credential|key-vault)/i.test(t);});}
-function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySelector('.kay-storage-files');var seq=(box._seq||0)+1;box._seq=seq;if(!getTok()){box.textContent='接続設定が必要です';return;}box.textContent='読み込み中…';Promise.all([apiGetJson(p.split('/').map(encodeURIComponent).join('/'),null),p==='archive/storage/common'?apiGetText('share.md').then(function(x){return indexedDocs(x.text,'その他保管庫・全体');}).catch(function(){return null;}):Promise.resolve([])]).then(function(result){var r=result[0],links=result[1];if(box._seq!==seq)return;if(!r||!Array.isArray(r.json))throw Error('folder format');var a=r.json.filter(function(x){return x&&x.name!=='.gitkeep'&&safeStoragePath(x.path)&&x.path.slice(0,p.length+1)===p+'/'&&(x.type==='file'||x.type==='dir');});var back=p.split('/').length>3?'<button type="button" class="file-link" data-storage-folder="'+esc(p.slice(0,p.lastIndexOf('/')))+'">← 戻る</button>':'';var linked=(links||[]).map(function(it){return '<button type="button" class="file-link" data-storage-reference="'+esc(it.path)+'">'+esc(it.title)+'</button>';}).join('');if(links===null)linked='<div class="empty">以前の保存資料を取得できませんでした</div>';box.innerHTML=back+(linked+a.map(function(x){return x.type==='dir'?'<button type="button" class="file-link" data-storage-folder="'+esc(x.path)+'">'+esc(x.name)+'</button>':'<button type="button" class="file-link" data-storage-file="'+esc(x.path)+'">'+esc(x.name)+'</button>';}).join('')||'<div class="empty">保管内容なし</div>');}).catch(function(){if(box._seq===seq)box.textContent='取得できませんでした。開き直してください。';});}
+function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySelector('.kay-storage-files');var seq=(box._seq||0)+1;box._seq=seq;if(!getTok()){box.textContent='接続設定が必要です';return;}box.textContent='読み込み中…';Promise.all([apiGetJson(p.split('/').map(encodeURIComponent).join('/'),null),p.split('/').length===3?apiGetText('share.md').then(function(x){var m=KAY_STORAGE.find(function(it){return it[0]===p.split('/')[2];});return m?indexedDocs(x.text,'その他保管庫・'+m[1],true):[];}).catch(function(){return null;}):Promise.resolve([])]).then(function(result){var r=result[0],links=result[1];if(box._seq!==seq)return;if(!r||!Array.isArray(r.json))throw Error('folder format');var a=r.json.filter(function(x){return x&&x.name!=='.gitkeep'&&safeStoragePath(x.path)&&x.path.slice(0,p.length+1)===p+'/'&&(x.type==='file'||x.type==='dir');});var back=p.split('/').length>3?'<button type="button" class="file-link" data-storage-folder="'+esc(p.slice(0,p.lastIndexOf('/')))+'">← 戻る</button>':'';var linked=(links||[]).map(function(it){return '<button type="button" class="file-link" data-storage-reference="'+esc(it.path)+'">'+esc(it.title)+'</button>';}).join('');if(links===null)linked='<div class="empty">以前の保存資料を取得できませんでした</div>';box.innerHTML=back+(linked+a.map(function(x){return x.type==='dir'?'<button type="button" class="file-link" data-storage-folder="'+esc(x.path)+'">'+esc(x.name)+'</button>':'<button type="button" class="file-link" data-storage-file="'+esc(x.path)+'">'+esc(x.name)+'</button>';}).join('')||'<div class="empty">保管内容なし</div>');}).catch(function(){if(box._seq===seq)box.textContent='取得できませんでした。開き直してください。';});}
 function openStorageFile(p){if(!safeStoragePath(p))return;openPrivateUrl(GH_BLOB+p.split('/').map(encodeURIComponent).join('/'),p.split('/').pop());}
 
 function switchTab(tab, refreshNow) {
@@ -2923,13 +2925,13 @@ function parseTalklog(md) {
     return { date: m ? m[1] + '/' + (+m[2]) + '/' + (+m[3]) : s.title, iso: m ? m[1] + '-' + m[2] + '-' + m[3] : '', who: m ? m[4] : '', body: s.body, title: s.title };
   }).reverse();
 }
-function indexedDocs(md, heading) {
+function indexedDocs(md, heading, allowLegacyStorage) {
   var active=false, items=[], known=new Set();
   String(md||'').split('\n').forEach(function(line){
     if(/^## /.test(line)){active=line.trim()==='## '+heading;return;}
     if(!active)return;
     var re=/\[([^\]]+)\]\(([^)]+)\)/g,m;
-    while((m=re.exec(line))){var p=privateBoardPath(m[2]);if(p&&!known.has(p)){known.add(p);items.push({path:p,title:m[1]});}}
+    while((m=re.exec(line))){var p=privateBoardPath(m[2],allowLegacyStorage);if(p&&!known.has(p)){known.add(p);items.push({path:p,title:m[1]});}}
   });
   return items;
 }
@@ -3719,7 +3721,7 @@ function bindUi() {
     var ksel=e.target.closest('[data-kay-select]');if(ksel&&kayJobData){if(ksel.dataset.kaySelect==='common')kayCommonMember=ksel.dataset.member;else kayMember=ksel.dataset.member;renderJobCards();return;}
     if(e.target.closest('[data-kay-retry]')){loadJobCards();return;}
     var kfolder=e.target.closest('[data-storage-folder]');if(kfolder){loadStorageFolder(kfolder.closest('details'),kfolder.dataset.storageFolder);return;}
-    var kref=e.target.closest('[data-storage-reference]');if(kref){var kp=kref.dataset.storageReference;var ku=GH_BLOB+kp.split('/').map(encodeURIComponent).join('/');if(privateBoardPath(ku)===kp)openPrivateUrl(ku,kref.textContent);return;}
+    var kref=e.target.closest('[data-storage-reference]');if(kref){var kp=kref.dataset.storageReference;var ku=GH_BLOB+kp.split('/').map(encodeURIComponent).join('/');if(privateBoardPath(ku,true)===kp)openPrivateUrl(ku,kref.textContent,true);return;}
     var kfile=e.target.closest('[data-storage-file]');if(kfile){openStorageFile(kfile.dataset.storageFile);return;}
     var card = e.target.closest('[data-list]');
     if (card) { openListDetail(card.getAttribute('data-list'), card.getAttribute('data-id')); return; }
@@ -4085,11 +4087,11 @@ function deletePost(id) {
   apiPut(file, next, sha, '投稿を削除').then(function () { return loadChat(); }).then(function () { showToast('削除しました'); })
     .catch(function () { showToast('削除できませんでした'); });
 }
-function openPrivateUrl(url,name) {
+function openPrivateUrl(url,name,allowLegacyStorage) {
   var u=safeHttpUrl(url);
   if(!u){showToast('このリンクは開けません');return;}
   if(u.origin!=='https://github.com'||u.pathname.indexOf('/pokoden/ai-board/')!==0){window.open(u.href,'_blank','noopener,noreferrer');return;}
-  var path=privateBoardPath(u.href);
+  var path=privateBoardPath(u.href,allowLegacyStorage);
   if(!path){showToast('このファイルは掲示板内の表示対象外です');return;}
   if(!getTok()){showToast('掲示板への接続が必要です');return;}
   if(/\.pdf$/i.test(path)){openMeetingPdf(path,name||'PDF');return;}
