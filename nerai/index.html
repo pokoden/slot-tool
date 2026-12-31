@@ -1240,7 +1240,7 @@ function seiPage(){const R=S.rows.filter(r=>seiTargetStore(r.s));
     :'推定なし：'+esc(e.flag)}</div></td></tr>`:'';
   return`<tr><td class="fix">${esc(r.t)}</td><td>${+r.d.slice(5,7)}/${+r.d.slice(8,10)}</td><td class="l">${esc(stShort(r.s))}</td><td class="l"><span class="mn" title="${esc(r.m)}">${esc(r.m)}</span></td><td>${seiValue(r.g,true)}</td><td>${seiValue(r.bb)}</td><td>${seiValue(r.rb)}</td>${main}<td><button class="b sub" style="margin:0;padding:2px 8px;font-size:12px" data-sei-action="detail" data-sei-index="${i}">${open?'閉じる':'詳細'}</button></td></tr>${det}`}).join('');
  $('main').innerHTML=`<div class="card" data-sei-root><h2>🎰 設定推定・分析</h2>
-<p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。</p>
+<p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。ジャグラーガールズSSの過去データ2,616行は、取り込み時に機種名が変わった可能性があり、最初からSSだったか確認できていません。</p>
 <p class="note">店舗</p><div class="chips">${chip('','対象3店舗',-1)}${stores.map((s,i)=>chip(s,stShort(s),i)).join('')}</div>
 <div class="row"><label>機種 <select data-sei-change="m"><option value="">すべての機種</option>${machines.map((m,i)=>`<option value="${i}" ${m===sei.m?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
 <div class="row"><label>日付 <input type="date" value="${esc(sei.from)}" data-sei-change="from"> 〜 <input type="date" value="${esc(sei.to)}" data-sei-change="to"></label><button type="button" class="b sub" data-sei-action="latest">最新日</button></div>

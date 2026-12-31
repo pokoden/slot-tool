@@ -456,6 +456,14 @@ check('店舗：選択肢・機種一覧・表示行・件数は対象3店舗だ
   return last + '、全店 ' + data.length + '行中、対象 ' + expected.length + '行、除外 ' + (data.length - expected.length) + '行';
 });
 
+check('注記：ジャグラーガールズSSの過去データについて元の機種名が未確認と表示', () => {
+  const text = 'ジャグラーガールズSSの過去データ2,616行は、取り込み時に機種名が変わった可能性があり、最初からSSだったか確認できていません。';
+  const r = env(rows.filter(x => x.d === last)).render();
+  assert(r.out.includes('<p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。' + text + '</p>'));
+  assert.equal(allRows.filter(x => x.m === 'ジャグラーガールズSS').length, 2616);
+  return '注記を表示、対象データ2,616行';
+});
+
 check('修正前5542366との差分は設定推定の画面部分だけ', () => {
   const git = args => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
   const old = git(['show', '5542366:nerai/index.html']);
