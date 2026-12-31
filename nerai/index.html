@@ -1191,20 +1191,37 @@ ${kenCal()}
 <div id="kres"></div>`;kenRes()}
 // ===== 設定推定・分析（隔離版 iso/juggler-estimate。翠の決定 2026-12-31）=====
 // 独立画面。狙いタブの印・点数・狙い順には触らない。計算は setei.js（window.NeraiSetei）だけを使う。
-let sei=Object.assign({st:'',m:'',from:'',to:'',tai:'',so:'mean-',open:''},LS.get('nr_sei',{}));
-const seiTai=(tai,t)=>{tai=String(tai||'').trim();if(!tai)return true;const n=Number(t);return tai.split(/[\s,、]+/).filter(Boolean).some(x=>{const m=x.match(/^(\d+)-(\d+)$/);return m?n>=+m[1]&&n<=+m[2]:String(t)===x})};
+let sei=Object.assign({st:'',m:'',from:'',to:'',tai:'',so:'d-',open:''},LS.get('nr_sei',{}));
+// 以前の既定順が端末に保存されていても、一度だけ新しい既定順（日付降順・台番昇順）にする
+if(!sei.dateSort){if(sei.so==='mean-')sei.so='d-';sei.dateSort=1}
+const seiTxt=v=>String(v??'');
+const seiCmp=(a,b)=>{a=seiTxt(a);b=seiTxt(b);return a<b?-1:a>b?1:0};
+// 台番は0以上の整数を数値として扱う。数値でない台番は後ろに置く
+const seiIsTai=v=>/^\d+$/.test(seiTxt(v).trim());
+const seiNormTai=v=>{const s=seiTxt(v).trim();return /^\d+$/.test(s)?s.replace(/^0+(?=\d)/,''):s};
+const seiTaiCmp=(a,b)=>{const an=seiIsTai(a),bn=seiIsTai(b);
+ if(an&&bn){const x=seiNormTai(a),y=seiNormTai(b);return x.length-y.length||seiCmp(x,y)}
+ if(an)return -1;if(bn)return 1;return seiCmp(seiTxt(a).trim(),seiTxt(b).trim())};
+const seiTai=(tai,t)=>{tai=seiTxt(tai).trim();if(!tai)return true;if(t==null)return false;const s=seiNormTai(t),n=seiIsTai(t);
+ return tai.split(/[\s,、]+/).filter(Boolean).some(x=>{const m=x.match(/^(\d+)-(\d+)$/);return m?n&&seiTaiCmp(s,m[1])>=0&&seiTaiCmp(s,m[2])<=0:s===seiNormTai(x)})};
 function seiPage(){LS.set('nr_sei',sei);const R=S.rows;
- const dates=[...new Set(R.map(r=>r.d))].sort();const last=dates[dates.length-1]||'';
+ const dates=[...new Set(R.map(r=>seiTxt(r.d)))].sort(seiCmp);const last=dates[dates.length-1]||'';
  if(!sei.from&&!sei.to&&last){sei.from=sei.to=last}
  const stores=[...new Set(R.map(r=>r.s))].sort(storeCmp);
  const machines=[...new Set(R.filter(r=>!sei.st||r.s===sei.st).map(r=>r.m))].sort((a,b)=>a.localeCompare(b,'ja'));
  if(sei.m&&!machines.includes(sei.m))sei.m='';
- let rows=R.filter(r=>(!sei.st||r.s===sei.st)&&(!sei.m||r.m===sei.m)&&(!sei.from||r.d>=sei.from)&&(!sei.to||r.d<=sei.to)&&seiTai(sei.tai,r.t));
+ let rows=R.filter(r=>(!sei.st||r.s===sei.st)&&(!sei.m||r.m===sei.m)&&(!sei.from||seiCmp(r.d,sei.from)>=0)&&(!sei.to||seiCmp(r.d,sei.to)<=0)&&seiTai(sei.tai,r.t));
  const est=rows.map(r=>({r,e:NeraiSetei.estimateRow(r)}));
- const key={ 'mean-':x=>x.e.mean,'mean+':x=>x.e.mean,'p4-':x=>x.e.p4,'p5-':x=>x.e.p5,'g-':x=>x.r.g,'t+':x=>Number(x.r.t)||0};
- est.sort((a,b)=>{const k=key[sei.so]||key['mean-'];const va=k(a),vb=k(b);
-  if(va==null&&vb==null)return 0;if(va==null)return 1;if(vb==null)return -1;
-  return sei.so.endsWith('+')?va-vb:vb-va});
+ const so=seiTxt(sei.so);
+ const key=new Map([['mean-',x=>x.e.mean],['mean+',x=>x.e.mean],['p4-',x=>x.e.p4],['p5-',x=>x.e.p5],['g-',x=>x.r.g]]);
+ const num=v=>{if(v==null||(typeof v==='string'&&v.trim()===''))return null;const n=Number(v);return Number.isFinite(n)?n:null};
+ const tail=(a,b)=>seiCmp(b.r.d,a.r.d)||seiTaiCmp(a.r.t,b.r.t)||seiCmp(a.r.s,b.r.s)||seiCmp(a.r.m,b.r.m)||seiCmp(a.r.t,b.r.t)||seiCmp(a.r.g,b.r.g)||seiCmp(a.r.bb,b.r.bb)||seiCmp(a.r.rb,b.r.rb);
+ est.sort((a,b)=>{
+  if(so==='t+')return seiTaiCmp(a.r.t,b.r.t)||tail(a,b);
+  const k=key.get(so);if(!k)return tail(a,b);
+  const va=num(k(a)),vb=num(k(b));
+  if(va==null||vb==null){if(va==null&&vb==null)return tail(a,b);return va==null?1:-1}
+  return (so.endsWith('+')?va-vb:vb-va)||tail(a,b)});
  const LIM=300,show=est.slice(0,LIM),nEst=est.filter(x=>x.e.estimated).length;
  const chip=(v,label)=>`<button class="${sei.st===v?'on':''}" onclick="sei.st='${esc(v).replace(/'/g,'')}';sei.open='';seiPage()">${esc(label)}</button>`;
  const body=show.map(({r,e})=>{const f=NeraiSetei.formatEstimate(e);const id=r.d+'|'+r.s+'|'+r.m+'|'+r.t;const open=sei.open===id;
@@ -1213,15 +1230,15 @@ function seiPage(){LS.set('nr_sei',sei);const R=S.rows;
   const det=open?`<tr><td colspan="13" class="l" style="white-space:normal;background:#f6f7fa">${e.estimated
     ?`設定1〜6の推定確率：${f.p.map((p,i)=>'設定'+(i+1)+' '+p).join('／')}<br>推定機械割 ${f.payout}（実戦時の期待収益ではない）／確率表 ${esc(e.table||'')}（${esc(e.tableVersion||'')}）／事前分布 ${esc(e.prior)}`
     :'推定なし：'+esc(e.flag)}</td></tr>`:'';
-  return`<tr><td class="fix">${esc(r.t)}</td><td>${+r.d.slice(5,7)}/${+r.d.slice(8,10)}</td><td class="l">${esc(stShort(r.s))}</td><td class="l"><span class="mn" title="${esc(r.m)}">${esc(mShort(r.m))}</span></td><td>${Number(r.g).toLocaleString()}</td><td>${esc(r.bb)}</td><td>${esc(r.rb)}</td>${main}<td><button class="b sub" style="margin:0;padding:2px 8px;font-size:12px" onclick="sei.open=sei.open==='${esc(id).replace(/'/g,'')}'?'':'${esc(id).replace(/'/g,'')}';seiPage()">${open?'閉じる':'詳細'}</button></td></tr>${det}`}).join('');
+  return`<tr><td class="fix">${esc(r.t)}</td><td>${+r.d.slice(5,7)}/${+r.d.slice(8,10)}</td><td class="l">${esc(stShort(r.s))}</td><td class="l"><span class="mn" title="${esc(r.m)}">${esc(r.m)}</span></td><td>${Number(r.g).toLocaleString()}</td><td>${esc(r.bb)}</td><td>${esc(r.rb)}</td>${main}<td><button class="b sub" style="margin:0;padding:2px 8px;font-size:12px" onclick="sei.open=sei.open==='${esc(id).replace(/'/g,'')}'?'':'${esc(id).replace(/'/g,'')}';seiPage()">${open?'閉じる':'詳細'}</button></td></tr>${det}`}).join('');
  $('main').innerHTML=`<div class="card"><h2>🎰 設定推定・分析</h2>
 <p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。</p>
 <p class="note">店舗</p><div class="chips">${chip('','全店舗')}${stores.map(s=>chip(s,stShort(s))).join('')}</div>
-<div class="row"><label>機種 <select onchange="sei.m=this.value;sei.open='';seiPage()"><option value="">すべての機種</option>${machines.map(m=>`<option value="${esc(m)}" ${m===sei.m?'selected':''}>${esc(mShort(m))}</option>`).join('')}</select></label></div>
+<div class="row"><label>機種 <select onchange="sei.m=this.value;sei.open='';seiPage()"><option value="">すべての機種</option>${machines.map(m=>`<option value="${esc(m)}" ${m===sei.m?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
 <div class="row"><label>日付 <input type="date" value="${esc(sei.from)}" onchange="sei.from=this.value;seiPage()"> 〜 <input type="date" value="${esc(sei.to)}" onchange="sei.to=this.value;seiPage()"></label><button class="b sub" onclick="sei.from=sei.to='${last}';seiPage()">最新日</button></div>
 <div class="row"><label>台番 <input value="${esc(sei.tai)}" placeholder="例 401 405-410" style="width:150px" onchange="sei.tai=this.value;seiPage()"></label>
-<label>並び <select onchange="sei.so=this.value;seiPage()">${[['mean-','平均推定設定が高い順'],['mean+','平均推定設定が低い順'],['p4-','設定4以上が高い順'],['p5-','設定5以上が高い順'],['g-','総Gが多い順'],['t+','台番順']].map(([k,x])=>`<option value="${k}" ${k===sei.so?'selected':''}>${x}</option>`).join('')}</select></label></div>
-<p class="note">${est.length.toLocaleString()}件（推定できた ${nEst.toLocaleString()}件）${est.length>LIM?'／先頭'+LIM+'件だけ表示。条件を絞ってね':''}</p>
+<label>並び <select onchange="sei.so=this.value;seiPage()">${[['d-','日付が新しい順・台番順'],['mean-','平均推定設定が高い順'],['mean+','平均推定設定が低い順'],['p4-','設定4以上が高い順'],['p5-','設定5以上が高い順'],['g-','総Gが多い順'],['t+','台番順']].map(([k,x])=>`<option value="${k}" ${k===sei.so?'selected':''}>${x}</option>`).join('')}</select></label></div>
+<p class="note">${est.length>LIM?`${est.length.toLocaleString()}件中${show.length}件を表示`:`${est.length.toLocaleString()}件`}（推定できた ${nEst.toLocaleString()}件）${est.length>LIM?'／条件を絞ってね':''}</p>
 ${show.length?`<div class="tw"><table><thead><tr><th class="fix">台番</th><th>日付</th><th class="l">店舗</th><th class="l">機種</th><th>総G</th><th>BB</th><th>RB</th><th>平均<br>推定設定</th><th>分散</th><th>標準<br>偏差</th><th>設定4<br>以上</th><th>設定5<br>以上</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`:'<p class="note">条件に合うデータがないよ</p>'}
 </div>`}
 // 下の表は全行を一度に見られる（もっと見るなし）。画面に見えている行の前後だけ描いて、スクロールで入れ替える
