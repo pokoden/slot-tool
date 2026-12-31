@@ -20,12 +20,12 @@ const DEF_ALIAS={'東京喰種':'L東京喰種','戦国乙女5':'L戦国乙女5 
 
 const nz=s=>String(s==null?'':s).normalize('NFKC').replace(/\s+/g,' ').trim();
 const normStore=s=>nz(s).replace(/店$/,'');
-const FIX_ALIAS={'甲鉄城のカバネリ 海門(うなと)決戦':'スマスロ 甲鉄城のカバネリ 海門決戦','ジャグラーガールズ':'ジャグラーガールズSS','アイムジャグラーEX-TP':'SアイムジャグラーEX-TP','甲鉄城のカバネリ':'パチスロ 甲鉄城のカバネリ','ミリオンゴッド‐神々の軌跡‐':'スマスロ ミリオンゴッド-神々の軌跡-'};
+const FIX_ALIAS={'甲鉄城のカバネリ 海門(うなと)決戦':'スマスロ 甲鉄城のカバネリ 海門決戦','アイムジャグラーEX-TP':'SアイムジャグラーEX-TP','甲鉄城のカバネリ':'パチスロ 甲鉄城のカバネリ','ミリオンゴッド‐神々の軌跡‐':'スマスロ ミリオンゴッド-神々の軌跡-'};
 const FIXN={};for(const k in FIX_ALIAS)FIXN[nz(k)]=nz(FIX_ALIAS[k]);
 const mKey=s=>nz(s).replace(/[‐‑‒–—―−ｰ]/g,'-').replace(/[〜～]/g,'~').replace(/^(スマスロ ?|Lパチスロ ?|パチスロ ?|スロット ?|L ?|S ?)/,'').replace(/\s+/g,'');
 let KC=new WeakMap();
 function keyMap(set){const k=set&&set.known;if(!k)return null;let m=KC.get(k);if(m)return m;m=new Map();for(const n of k){const x=mKey(n);if(!x)continue;const o=m.get(x);m.set(x,o===undefined||o===n?n:null)}KC.set(k,m);return m}
-function normMachine(s,set){let m=nz(s);const a=set&&set.alias||{};if(a[m])m=nz(a[m]);if(FIXN[m])return FIXN[m];
+function normMachineRaw(s,set){let m=nz(s);const a=set&&set.alias||{};if(a[m])m=nz(a[m]);if(FIXN[m])return FIXN[m];
  const km=keyMap(set);if(km){if(set.known.includes(m))return m;const x=km.get(mKey(m));if(x)return nz(x)}return m}
 // 「2026/10/24 店舗名 データまとめ<TAB>機種<TAB>台番<TAB>回転<TAB>BB<TAB>RB」
 function splitHead(p){if(p.length!==6)return null;const h=nz(p[0]).replace(/\s*データまとめ$/,'');const m=h.match(/^(\S+)\s+(.+)$/);if(!m||!normDate(m[1]))return null;return[m[1],m[2],...p.slice(1)]}
@@ -59,7 +59,7 @@ function matchStore(raw,set){const a=set&&set.alias||{},n=nz(raw);const ak=a['�
  if(c.length>1){const best=Math.min(...c.map(x=>Math.abs(stKey(x).length-k.length)));const b=c.filter(x=>Math.abs(stKey(x).length-k.length)===best);if(b.length===1&&stKey(b[0])===k)c=b}
  return{v:c.length===1?c[0]:null,c}}
 // 機種名を登録済みの機種に合わせる（頭のS・全角半角・末尾の…・末尾の記号KK/KDなどを外して比べる）
-function matchMachine(raw,set){const a=set&&set.alias||{},n=nz(raw);if(a[n]!=null&&a[n]!=='')return{v:nz(a[n]),c:[nz(a[n])]};
+function matchMachineRaw(raw,set){const a=set&&set.alias||{},n=nz(raw);if(a[n]!=null&&a[n]!=='')return{v:nz(a[n]),c:[nz(a[n])]};
  const L=set&&set.known||[];if(L.includes(n))return{v:n,c:[n]};if(FIXN[n])return{v:FIXN[n],c:[FIXN[n]]};
  const tr=trunc(n),b=mKey(cutDots(n)).replace(/^S/,'');if(!b)return{v:null,c:[]};
  const forms=[b];const s1=b.replace(/[A-Z]{2}$/,'');if(!tr&&s1!==b&&s1)forms.push(s1);
@@ -70,6 +70,17 @@ function matchMachine(raw,set){const a=set&&set.alias||{},n=nz(raw);if(a[n]!=nul
  let c=K.filter(([,k])=>k.length>=3&&b.startsWith(k));if(c.length){const mx=Math.max(...c.map(x=>x[1].length));c=c.filter(x=>x[1].length===mx);
   const rest=b.slice(mx);if(/^[A-Z]{0,3}$/.test(rest))return{v:c.length===1?c[0][0]:null,c:c.map(x=>x[0])}}
  c=K.filter(([,k])=>k.startsWith(b)).map(x=>x[0]);return{v:c.length===1?c[0]:null,c}}
+// ジャグラーガールズとジャグラーガールズSSは別機種。別名・利用者の別名・前方一致のどれでもSSへ変えない。
+const girlsKey=s=>mKey(cutDots(s)).replace(/^S/,'');
+function girlsToSS(raw,result){
+ if(result==null||girlsKey(result)!=='ジャグラーガールズSS')return false;
+ const b=girlsKey(raw);
+ return b==='ジャグラーガールズ'||(trunc(raw)&&b==='ジャグラーガール');
+}
+function normMachine(s,set){const m=normMachineRaw(s,set);return girlsToSS(s,m)?nz(s):m}
+function matchMachine(raw,set){const r=matchMachineRaw(raw,set);
+ if(girlsToSS(raw,r.v)||r.c.some(c=>girlsToSS(raw,c))){const n=nz(raw);return{v:n,c:[n]}}
+ return r}
 // 取り込み時の異常値検証：負数・回転数を超える回数は取り込まない
 const badVal=r=>r.g<0||r.bb<0||r.rb<0?'負の数字がある':(r.bb>r.g||r.rb>r.g||r.bb+r.rb>r.g)?'BB・RBの回数が回転数を超えている':null;
 function parseGrok(lines,ix,set){const rows=[],errs=[],q=[],unk={s:{},m:{}};
@@ -338,6 +349,6 @@ function neraiList(rows,set,base,ranks,o){const cfg=o.cfg,B=o.border||{},M=o.mar
    tg.push(Object.assign({},b,{seg,code,sub,prev:pv,mark:mk,pts:PT(mk,code),score:PT(mk,code)+sub/P.subDiv,mlabel:a.map(x=>x.kind==='t'?'台番':x.label).join('、'),parts:a,mlist:a.map(x=>({l:x.kind==='t'?'台番':x.label,sc:x.score,k:x.kind})).sort((p,q)=>q.sc-p.sc),merged:a.length}))}}
  out.sort((a,b)=>b.score-a.score||String(a.t).localeCompare(String(b.t),'ja',{numeric:true}));out.forEach((x,i)=>x.rank=i+1);out.targets=tg;return out}
 function storeHas(rows,store,d){return storeRows(rows,store).some(r=>r.d===d)}
-const api={setOk,okOf,idx,zeroOf,specOf,DEF_SPEC,skOrd,clr:()=>{KC=new WeakMap();ZC=new WeakMap();SM=new WeakMap();PBC=new WeakMap();AFM=new WeakMap();OKC=new WeakMap();HOK=new WeakMap();calC.clear()},setP,PDEF,getP:()=>P,mKey,FIX_ALIAS,prevStd,rowIdx,stdBaseAt,PREV_BORDER,MARKS,baseOf,storeHas,stName,round4,calDays,SEGS,AXES,stKeys,DEF_CFG,comboMark,neraiList,stat,dev,segOf,stdBase,analyzeStore,finalize,analysisFor,judge,has,winIdx,winPicks,winSum,dow,addDay,storeMembers,nextDay,WIN,MET,RANK_KEYS,RANK_LABEL,DEF_GROUPS,DEF_ALIAS,normDate,normStore,normMachine,parseText,grokHead,matchStore,matchMachine,merge,typeOf,groupOf,den,build,monthFiles,rowsFromFile,fmtP,nz};
+const api={girlsToSS,setOk,okOf,idx,zeroOf,specOf,DEF_SPEC,skOrd,clr:()=>{KC=new WeakMap();ZC=new WeakMap();SM=new WeakMap();PBC=new WeakMap();AFM=new WeakMap();OKC=new WeakMap();HOK=new WeakMap();calC.clear()},setP,PDEF,getP:()=>P,mKey,FIX_ALIAS,prevStd,rowIdx,stdBaseAt,PREV_BORDER,MARKS,baseOf,storeHas,stName,round4,calDays,SEGS,AXES,stKeys,DEF_CFG,comboMark,neraiList,stat,dev,segOf,stdBase,analyzeStore,finalize,analysisFor,judge,has,winIdx,winPicks,winSum,dow,addDay,storeMembers,nextDay,WIN,MET,RANK_KEYS,RANK_LABEL,DEF_GROUPS,DEF_ALIAS,normDate,normStore,normMachine,parseText,grokHead,matchStore,matchMachine,merge,typeOf,groupOf,den,build,monthFiles,rowsFromFile,fmtP,nz};
 if(typeof module!=='undefined')module.exports=api;else root.NC=api;
 })(this);

@@ -139,7 +139,8 @@ let rowDiff = 0, maxd = 0, n = 0;
 const parse = l => { const o = []; let cur = '', q = false; for (let i = 0; i < l.length; i++) { const c = l[i]; if (q) { if (c === '"') { if (l[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === ',') { o.push(cur); cur = ''; } else cur += c; } o.push(cur); return o; };
 for (let i = 1; i < lines.length; i++) {
   const c = parse(lines[i]);
-  const e = S.estimate(c[2], c[5] === '' ? null : Number(c[5]), c[6] === '' ? null : Number(c[6]), c[7] === '' ? null : Number(c[7]), { store: c[1] });
+  const input = { d: c[0], s: c[1], m: c[2], t: c[4], g: c[5] === '' ? null : Number(c[5]), bb: c[6] === '' ? null : Number(c[6]), rb: c[7] === '' ? null : Number(c[7]) };
+  const e = S.estimateRow(input);
   const vals = e.p ? [...e.p, e.mean, e.variance, e.sd, e.p4, e.p5] : Array(11).fill(null);
   let bad = false;
   for (let k = 0; k < 11; k++) {
@@ -158,15 +159,38 @@ check('CSV の各行が estimate の戻り値と一致（差0）', rowDiff === 0
 
 log('');
 log('=== G. 狙い順・印・点数が変わっていないか（ファイルの比較） ===');
-const base = 'origin/main';
+// 今回の起点 c1e9ed3 と比較する。許可された変更はジャグラーガールズの変換停止と設定推定だけ。
+const base = 'c1e9ed3';
 const changed = execSync('git -C ' + ROOT + ' diff --name-only ' + base + ' -- . ; git -C ' + ROOT + ' ls-files --others --exclude-standard', { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
 log('  ' + base + ' から変わった・増えたファイル：' + changed.join('、'));
-const touched = changed.filter(f => !/^nerai\/(setei\.js|tools\/)/.test(f));
-check('core.js・index.html・auto.js など既存ファイルは変わっていない', touched.length === 0, touched.length ? '変わった：' + touched.join('、') : '追加したのは nerai/setei.js と nerai/tools/ だけ');
-for (const f of ['nerai/core.js', 'nerai/index.html', 'nerai/auto.js', 'nerai/check.js', 'nerai/layouts.js']) {
+const allowed = ['nerai/core.js', 'nerai/index.html', 'nerai/setei.js', 'nerai/tools/export-setei.mjs', 'nerai/tools/test-setei.mjs', 'nerai/tools/test-setei-ui.mjs', 'nerai/tools/test-girls-alias.mjs'];
+const touched = changed.filter(f => !allowed.includes(f));
+check('今回許可された範囲以外のファイルは変わっていない', touched.length === 0, touched.length ? '変わった：' + touched.join('、') : changed.join('、'));
+
+// core.js の変更部分を取り除くと、残りは起点と同じになること
+const currentCore = fs.readFileSync(path.join(ROOT, 'nerai/core.js'), 'utf8');
+const oldCore = execSync('git -C ' + ROOT + ' show ' + base + ':nerai/core.js', { encoding: 'utf8' });
+let restoredCore = currentCore.replace("'アイムジャグラーEX-TP':'SアイムジャグラーEX-TP',", "'ジャグラーガールズ':'ジャグラーガールズSS','アイムジャグラーEX-TP':'SアイムジャグラーEX-TP',")
+  .replace('function normMachineRaw(s,set){', 'function normMachine(s,set){')
+  .replace('function matchMachineRaw(raw,set){', 'function matchMachine(raw,set){')
+  .replace('const api={girlsToSS,', 'const api={');
+const guardStart = restoredCore.indexOf('// ジャグラーガールズとジャグラーガールズSSは別機種。');
+const guardEnd = restoredCore.indexOf('// 取り込み時の異常値検証', guardStart);
+if (guardStart >= 0 && guardEnd > guardStart) restoredCore = restoredCore.slice(0, guardStart) + restoredCore.slice(guardEnd);
+check('nerai/core.js はジャグラーガールズの変換停止以外、起点と同じ', restoredCore === oldCore);
+
+const currentHtml = fs.readFileSync(path.join(ROOT, 'nerai/index.html'), 'utf8');
+const oldHtml = execSync('git -C ' + ROOT + ' show ' + base + ':nerai/index.html', { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+const restoredHtml = currentHtml
+ .replace('core.js?v=113"><\/script><script src="setei.js?v=2"', 'core.js?v=112"><\/script><script src="setei.js?v=1"')
+ .replace('機種名未確認の行は、表示だけして設定推定・傾向分析から外しています。', '')
+ .replace('const ren=S.rows.map(r=>{const nm=NC.normMachine(r.m,{alias});return Object.assign({},r,{m:NC.girlsToSS(r.m,nm)?r.m:nm});});',
+          'const ren=S.rows.map(r=>Object.assign({},r,{m:NC.normMachine(r.m,{alias})}));');
+check('nerai/index.html は設定保存・注記・読み込み版以外、起点と同じ', restoredHtml === oldHtml);
+for (const f of ['nerai/auto.js', 'nerai/check.js', 'nerai/layouts.js']) {
   const a = execSync('git -C ' + ROOT + ' rev-parse ' + base + ':' + f, { encoding: 'utf8' }).trim();
   const b = execSync('git -C ' + ROOT + ' hash-object ' + ROOT + '/' + f, { encoding: 'utf8' }).trim();
-  check(f + ' が main と同じ', a === b, a.slice(0, 10));
+  check(f + ' が起点 c1e9ed3 と同じ', a === b, a.slice(0, 10));
 }
 
 log('');
@@ -249,5 +273,5 @@ log('=== H. 欠損と、項目自体の廃止・列なしを区別するか ==='
 
 log('');
 log('合格 ' + pass + ' 件、不合格 ' + fail + ' 件');
-fs.writeFileSync('/workspace/juggler-impl/test-setei_output.txt', out.join('\n') + '\n');
+fs.writeFileSync(process.env.SETEI_TEST_OUTPUT || '/workspace/juggler-impl/girls-alias/test-setei_output.txt', out.join('\n') + '\n');
 process.exit(fail ? 1 : 0);

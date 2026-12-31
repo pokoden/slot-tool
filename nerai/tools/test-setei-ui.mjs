@@ -154,13 +154,22 @@ check('機種名：SSなしのジャグラーガールズをSSと分け、絞り
   const opts = r.options.slice(1).map(o => [o.value, o.label]);
   for (const m of [legacy.m, ss.m, other.m]) assert(opts.some(o => /^\d+$/.test(o[0]) && o[1] === m));
   assert(r.out.includes('推定なし：確率表なし'), 'SSなしの行は確率表なし');
-  assert.equal(r.est.find(x => x.r === ss).e.table, 'ジャグラーガールズSS');
+  const ssResult = r.est.find(x => x.r === ss).e;
+  assert.equal(ssResult.table, 'ジャグラーガールズSS');
+  assert.equal(ssResult.estimated, false);
+  assert.equal(ssResult.verificationTarget, false);
+  assert.equal(ssResult.p, null);
+  assert.equal(ssResult.mean, null);
+  const shownSS = r.displayed.find(d => d.m === 'ジャグラーガールズSS');
+  assert.equal(shownSS.cells[7], '機種名未確認');
+  const detailSS = e.render({ open: ss.d + '|' + ss.s + '|' + ss.m + '|' + ss.t });
+  assert(detailSS.out.includes('推定なし：機種名未確認'));
   const filtered = e.render({ m: 'ジャグラーガールズ', open: '' });
   assert.equal(filtered.displayed.length, 1);
   assert.equal(filtered.displayed[0].m, 'ジャグラーガールズ');
   assert.equal(e.aliasCalls(), 0);
-  // 共通処理自体は従来のまま
-  assert.equal(NC.normMachine('ジャグラーガールズ'), 'ジャグラーガールズSS');
+  // 共通の取り込み処理でも SS へ変換しない
+  assert.equal(NC.normMachine('ジャグラーガールズ'), 'ジャグラーガールズ');
   return '実データのSSの1行を基に、機種名だけを変えた模擬行3行';
 });
 
@@ -457,33 +466,31 @@ check('店舗：選択肢・機種一覧・表示行・件数は対象3店舗だ
 });
 
 check('注記：ジャグラーガールズSSの過去データについて元の機種名が未確認と表示', () => {
-  const text = 'ジャグラーガールズSSの過去データ2,616行は、取り込み時に機種名が変わった可能性があり、最初からSSだったか確認できていません。';
+  const text = 'ジャグラーガールズSSの過去データ2,616行は、取り込み時に機種名が変わった可能性があり、最初からSSだったか確認できていません。機種名未確認の行は、表示だけして設定推定・傾向分析から外しています。';
   const r = env(rows.filter(x => x.d === last)).render();
   assert(r.out.includes('<p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。' + text + '</p>'));
   assert.equal(allRows.filter(x => x.m === 'ジャグラーガールズSS').length, 2616);
   return '注記を表示、対象データ2,616行';
 });
 
-check('修正前5542366との差分は設定推定の画面部分だけ', () => {
+check('起点c1e9ed3との差分は今回許可された範囲だけ', () => {
   const git = args => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
-  const old = git(['show', '5542366:nerai/index.html']);
-  assert.equal(section(html).before === section(old).before, true, '設定推定より前に変更がある');
-  assert.equal(section(html).after === section(old).after, true, '設定推定より後に変更がある');
+  const old = git(['show', 'c1e9ed3:nerai/index.html']);
+  const restored = html
+    .replace('core.js?v=113"><\/script><script src="setei.js?v=2"', 'core.js?v=112"><\/script><script src="setei.js?v=1"')
+    .replace('機種名未確認の行は、表示だけして設定推定・傾向分析から外しています。', '')
+    .replace('const ren=S.rows.map(r=>{const nm=NC.normMachine(r.m,{alias});return Object.assign({},r,{m:NC.girlsToSS(r.m,nm)?r.m:nm});});',
+             'const ren=S.rows.map(r=>Object.assign({},r,{m:NC.normMachine(r.m,{alias})}));');
+  assert.equal(section(restored).before === section(old).before, true, '設定推定より前に対象外の変更がある');
+  assert.equal(section(restored).body === section(old).body, true, '設定推定の画面に対象外の変更がある');
+  assert.equal(section(restored).after === section(old).after, true, '設定推定より後に対象外の変更がある');
   const changed = new Set([
-    ...git(['diff', '--name-only', '5542366']).split('\n').filter(Boolean),
+    ...git(['diff', '--name-only', 'c1e9ed3']).split('\n').filter(Boolean),
     ...git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
   ]);
-  for (const f of changed) {
-    if (f === 'nerai/setei.js') {
-      // 翠の追加判断で許可されたコメント修正のみ。コメント以外は変更できない。
-      const nl = String.fromCharCode(10);
-      const strip = text => text.split(nl).filter(l => !/^\s*\/\//.test(l)).join(nl);
-      assert.equal(strip(fs.readFileSync(path.join(ROOT, f), 'utf8')), strip(git(['show', '5542366:nerai/setei.js'])), 'setei.js のコメント以外に変更がある');
-      continue;
-    }
-    assert(['nerai/index.html', 'nerai/tools/test-setei-ui.mjs'].includes(f), '対象外の変更：' + f);
-  }
-  return '設定推定の画面外 ' + (section(html).before.length + section(html).after.length) + '文字が一致。core.js・CSV出力は変更なし。setei.js はコメントのみ修正';
+  const allowed = ['nerai/core.js', 'nerai/index.html', 'nerai/setei.js', 'nerai/tools/export-setei.mjs', 'nerai/tools/test-setei.mjs', 'nerai/tools/test-setei-ui.mjs', 'nerai/tools/test-girls-alias.mjs'];
+  for (const f of changed) assert(allowed.includes(f), '対象外の変更：' + f);
+  return 'index.html は注記・設定保存・読み込み版だけ変更';
 });
 
 console.log('合計：合格 ' + pass + '件、不合格 ' + fail + '件');

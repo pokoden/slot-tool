@@ -10,7 +10,7 @@
 (function (root) {
 'use strict';
 
-const VERSION = 'setei-1.1 2026-12-31';
+const VERSION = 'setei-1.2 2026-12-31';
 // 計算式の版：多項分布・一様事前（翠の決定 2026-12-31）。式を変えたら上げる。
 const FORMULA_VERSION = '多項分布・一様事前-1.0';
 const CHECKED = '2026-12-31';
@@ -121,7 +121,7 @@ function periodOf(d) {
 // 設定狙いツール本体（core.js の NC）が読み込まれていれば、その normMachine をそのまま使う。
 // 無ければ、core.js と同じ規則（nz・FIX_ALIAS・保存された別名）をここで使う。
 const nz = s => String(s == null ? '' : s).normalize('NFKC').replace(/\s+/g, ' ').trim();
-// core.js の FIX_ALIAS と同じ物。ただし「ジャグラーガールズ」→「ジャグラーガールズSS」は入れない（別機種のため。2026-12-31 翠の監査）。
+// core.js の機種名のそろえ方に対応。ただし「ジャグラーガールズ」→「ジャグラーガールズSS」は入れない（別機種のため。2026-12-31 翠の監査）。
 const FIX_ALIAS = { 'アイムジャグラーEX-TP': 'SアイムジャグラーEX-TP' };
 // 別機種なので、そろえた結果が SS になっても元の名前が SS なしなら変換しない。
 const NO_CONVERT = { 'ジャグラーガールズ': true };
@@ -322,8 +322,55 @@ function estimate(machineName, g, bb, rb, opts) {
 
 // ---- 1台1日の行から推定 ----
 // row: { d, s, m, t, g, bb, rb }（設定狙いツールの行の形）
+// 保存データ（7項目）には変換前の機種名も取り込み日も無い。
+// 別に確認記録を渡さない限り、ジャグラーガールズSSの行はすべて機種名未確認とする。日付だけでは戻さない。
+// 確認記録：[{ d, s, m, t, g, bb, rb, originalMachine, importedAt, source }]
+// originalMachine は取得元で確認した変換前の名前。保存データの7項目すべてと一致した行だけ対象に戻す。
+const recordCache = new WeakMap();
+const recordKey = r => JSON.stringify([String(r.d), String(r.s), String(r.t)]);
+function machineRecords(records) {
+  if (records == null) return null;
+  if (!Array.isArray(records)) throw new Error('機種名の確認記録は配列で渡してください');
+  let map = recordCache.get(records);
+  if (!map) {
+    map = new Map();
+    for (const rec of records) {
+      if (!rec || typeof rec !== 'object') throw new Error('機種名の確認記録の形が違います');
+      const k = recordKey(rec);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(rec);
+    }
+    recordCache.set(records, map);
+  }
+  return map;
+}
+const sameValue = (a, b) => a === b || (a != null && b != null && ['string', 'number'].includes(typeof a) && ['string', 'number'].includes(typeof b) && String(a) === String(b));
+function confirmedMachineName(row, opts) {
+  const map = machineRecords(opts && opts.machineNameRecords);
+  if (!map) return false;
+  const list = map.get(recordKey(row));
+  if (!list || !list.length) return false;
+  return list.every(rec => {
+    const fields = ['d', 's', 'm', 't', 'g', 'bb', 'rb'];
+    if (!fields.every(k => Object.prototype.hasOwnProperty.call(rec, k) && sameValue(rec[k], row[k]))) return false;
+    // SS と明記された元の名前だけを確認済みとする（全角半角・頭の S などの表記ゆれは許す）。
+    if (typeof rec.originalMachine !== 'string' || mKey(rec.originalMachine) !== 'ジャグラーガールズSS') return false;
+    if (typeof rec.source !== 'string' || !rec.source.trim()) return false;
+    if (typeof rec.importedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(rec.importedAt) || isNaN(Date.parse(rec.importedAt))) return false;
+    return true;
+  });
+}
+
+// 画面と分析用出力は、この関数で行ごとに推定する。
+// estimate() は、機種を指定して確率表の計算式を確かめるための計算関数。
 function estimateRow(row, opts) {
   const e = estimate(row.m, row.g, row.bb, row.rb, Object.assign({}, opts || {}, { store: row.s }));
+  if (e.table === 'ジャグラーガールズSS' && !confirmedMachineName(row, opts)) {
+    Object.assign(e, { p: null, mean: null, variance: null, sd: null, p4: null, p5: null, payout: null,
+      estimated: false, verificationTarget: false, exclusion: '機種名未確認' });
+    e.flags = ['機種名未確認'].concat(e.flags);
+    e.flag = e.flags.join('・');
+  }
   return Object.assign({ d: row.d, s: row.s, m: row.m, t: row.t, g: row.g, bb: row.bb, rb: row.rb, period: periodOf(row.d) }, e);
 }
 
@@ -366,7 +413,7 @@ function formatEstimate(e, digits) {
   };
 }
 
-const api = { VERSION, FORMULA_VERSION, TABLES, MACHINE_TABLE, EXCLUDED_MACHINES, TARGET_STORES, PERIODS, periodOf, itemStatus, tableFor, estimate, estimateRow, toCSV, CSV_HEADER, formatEstimate,
+const api = { VERSION, FORMULA_VERSION, TABLES, MACHINE_TABLE, EXCLUDED_MACHINES, TARGET_STORES, PERIODS, periodOf, itemStatus, tableFor, estimate, estimateRow, confirmedMachineName, toCSV, CSV_HEADER, formatEstimate,
   NOTE_PRIOR: '一様事前による推定結果は、店の実際の設定投入率ではない。',
   NOTE_PAYOUT: '推定機械割は、設定ごとの推定確率で公式の出玉率（機械割）を重みづけした平均で、実戦時の期待収益ではない。',
   NOTE_PROVISIONAL: '総G の定義が確定するまで、推定結果は暫定扱い。' };

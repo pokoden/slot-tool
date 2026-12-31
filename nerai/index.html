@@ -148,7 +148,7 @@ document.addEventListener('focusin',ev=>{const e=ev.target;if(!isN(e))return;fe=
 document.addEventListener('click',ev=>{const e=ev.target;if(e!==fe||Date.now()-ft>500)return;fe=null;toEnd(e)},true);
 let se=null;document.addEventListener('focusin',ev=>{if(isN(ev.target))se=ev.target},true);document.addEventListener('selectionchange',()=>{const e=se;if(!e||document.activeElement!==e||Date.now()-ft>500)return;se=null;toEnd(e)})})();
 </script>
-<script src="core.js?v=112"></script><script src="setei.js?v=1"></script><script src="auto.js?v=105"></script>
+<script src="core.js?v=113"></script><script src="setei.js?v=2"></script><script src="auto.js?v=105"></script>
 <script src="layouts.js?v=1"></script>
 <script src="check.js?v=2"></script>
 <script>
@@ -1240,7 +1240,7 @@ function seiPage(){const R=S.rows.filter(r=>seiTargetStore(r.s));
     :'推定なし：'+esc(e.flag)}</div></td></tr>`:'';
   return`<tr><td class="fix">${esc(r.t)}</td><td>${+r.d.slice(5,7)}/${+r.d.slice(8,10)}</td><td class="l">${esc(stShort(r.s))}</td><td class="l"><span class="mn" title="${esc(r.m)}">${esc(r.m)}</span></td><td>${seiValue(r.g,true)}</td><td>${seiValue(r.bb)}</td><td>${seiValue(r.rb)}</td>${main}<td><button class="b sub" style="margin:0;padding:2px 8px;font-size:12px" data-sei-action="detail" data-sei-index="${i}">${open?'閉じる':'詳細'}</button></td></tr>${det}`}).join('');
  $('main').innerHTML=`<div class="card" data-sei-root><h2>🎰 設定推定・分析</h2>
-<p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。ジャグラーガールズSSの過去データ2,616行は、取り込み時に機種名が変わった可能性があり、最初からSSだったか確認できていません。</p>
+<p class="note">一様事前による推定結果は、店の実際の設定投入率ではない。総Gの定義が確定するまで暫定扱い。分散が小さい事と高設定である事は別。ジャグラーガールズSSの過去データ2,616行は、取り込み時に機種名が変わった可能性があり、最初からSSだったか確認できていません。機種名未確認の行は、表示だけして設定推定・傾向分析から外しています。</p>
 <p class="note">店舗</p><div class="chips">${chip('','対象3店舗',-1)}${stores.map((s,i)=>chip(s,stShort(s),i)).join('')}</div>
 <div class="row"><label>機種 <select data-sei-change="m"><option value="">すべての機種</option>${machines.map((m,i)=>`<option value="${i}" ${m===sei.m?'selected':''}>${esc(m)}</option>`).join('')}</select></label></div>
 <div class="row"><label>日付 <input type="date" value="${esc(sei.from)}" data-sei-change="from"> 〜 <input type="date" value="${esc(sei.to)}" data-sei-change="to"></label><button type="button" class="b sub" data-sei-action="latest">最新日</button></div>
@@ -1541,7 +1541,7 @@ window.saveSet=async()=>{const ms=window._ms,set=setObj();const types={},groups=
  const old=S.set;S.set={groups,types,spec,alias};const sv=$('sv');
  try{sv.textContent='計算中…';await new Promise(r=>setTimeout(r,30));
   // 言いかえを今のデータにも反映（重複は削除）
-  const ren=S.rows.map(r=>Object.assign({},r,{m:NC.normMachine(r.m,{alias})}));const m=NC.merge([],ren,{alias});
+  const ren=S.rows.map(r=>{const nm=NC.normMachine(r.m,{alias});return Object.assign({},r,{m:NC.girlsToSS(r.m,nm)?r.m:nm});});const m=NC.merge([],ren,{alias});
   NRC={};const out=allFiles(m.rows);const n=await saveFiles(out,'設定狙い設定',t=>sv.textContent=t);S.rows=m.rows;refreshAgg(out);
   sv.className='st ok';sv.textContent=`保存したよ（${n}ファイル更新${m.dup?`・重複${m.dup}件削除`:''}）`}
  catch(e){S.set=old;sv.className='st ng';sv.textContent=e.message}};
