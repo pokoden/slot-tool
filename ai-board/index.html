@@ -544,7 +544,8 @@
     box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
     border-top: 1px solid var(--line);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(12,minmax(0,1fr));
+    gap: 3px;
     padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
     z-index: 30;
   }
@@ -1280,6 +1281,32 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
 .badge.b-req { background:#e6edf9; color:#214e87; }
 .badge.b-done { background:#e2f0e7; color:#285c40; }
 
+/* KAY 7-tab design; existing board and composer geometry retained. */
+.bottom-nav .nav-btn { grid-column:span 3; min-width:0; }
+.bottom-nav .nav-btn:nth-child(n+5) { grid-column:span 4; }
+.bottom-nav .nav-btn span:not(.nav-badge) { white-space:nowrap; }
+.kay-section { border:1px solid var(--line);border-left:4px solid #b8c8bf;border-radius:14px;background:var(--card);margin:0 0 11px;overflow:hidden; }
+.kay-section.required { border-left-color:var(--accent); }
+.kay-section summary { cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px;font-weight:750;min-height:50px; }
+.kay-section summary::-webkit-details-marker { display:none; }
+.kay-section summary::after { content:'▾';border-radius:50%;background:var(--accent-soft);color:var(--accent);width:24px;height:24px;display:grid;place-items:center;flex:none; }
+.kay-section[open] summary::after { transform:rotate(180deg); }
+.kay-section[open] summary { border-bottom:1px solid var(--line);background:#f4f8f6; }
+.kay-section-body { padding:10px 12px; }
+.kay-members { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:10px; }
+.kay-members button { min-height:40px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--sub);font-weight:700; }
+.kay-members [aria-pressed=true] { background:var(--accent);color:#fff; }
+.kay-members [data-member=azusa][aria-pressed=true] { background:#41494e; }
+.kay-members [data-member=yui][aria-pressed=true] { background:#895718; }
+.kay-members [data-member=shiori][aria-pressed=true] { background:#365b87; }
+.kay-job { border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;background:#fbfcfb; }
+.kay-job h3 { font-size:16px;margin:0 0 8px;padding-bottom:9px;border-bottom:1px solid var(--line); }
+.kay-rule { display:flex;align-items:center;gap:8px;justify-content:space-between;font-weight:650;padding:8px 0; }
+.kay-rule+.kay-rule { border-top:1px solid #edf1ee; }
+.kay-count { min-width:44px;flex:none;text-align:center;border-radius:999px;background:#e9edeb;padding:3px 5px;font-weight:700; }
+.kay-count.one { background:#fff4d6;color:#8a5200;border:1px solid #f0d284; }
+.kay-count.two { background:#fde4e1;color:#a32c20;border:1px solid #f2b8b1; }
+.kay-storage-files { display:grid;gap:6px; }
 </style>
 </head>
 <body>
@@ -1360,18 +1387,14 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
         <button class="chip" data-lf="meeting">会議ログ</button>
         <button class="chip" data-lf="done">終わった依頼</button>
         <button class="chip" data-lf="file">保存ファイル</button>
-        <button class="chip" data-lf="card">カード</button>
       </div>
-      <div class="chips" id="memberMemoryChips" aria-label="記憶" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;overflow:visible">
-        <button type="button" class="chip" data-memory="hikitsugi/sui.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">翠の<br>記憶</button>
-        <button type="button" class="chip" data-memory="hikitsugi/azusa.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">梓の<br>記憶</button>
-        <button type="button" class="chip" data-memory="hikitsugi/yui.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">結の<br>記憶</button>
-        <button type="button" class="chip" data-memory="hikitsugi/shiori.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">栞の<br>記憶</button>
-        <button type="button" class="chip" data-memory="hikitsugi/kosuke.md" style="min-width:0;white-space:normal;padding:8px 3px;line-height:1.35;text-align:center">幸輔の<br>記憶</button>
-      </div>
+      <div id="memberMemoryChips" hidden></div>
       <div class="search-info" id="logSearchInfo" style="display:none"></div>
       <div id="logList" class="card-list"></div>
     </section>
+    <section class="view" id="view-jobs"><div id="jobsList"></div></section>
+    <section class="view" id="view-books"><div id="booksList"></div></section>
+    <section class="view" id="view-storage"><div id="storageList"></div></section>
   </main>
 
   <nav class="bottom-nav">
@@ -1391,8 +1414,11 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
     </button>
     <button class="nav-btn" data-tab="log">
       <span class="ico">▤</span>
-      <span>記録</span>
+      <span>議事録</span>
     </button>
+    <button class="nav-btn" data-tab="jobs"><span class="ico">▣</span><span>ジョブカード</span></button>
+    <button class="nav-btn" data-tab="books"><span class="ico">▥</span><span>知識本</span></button>
+    <button class="nav-btn" data-tab="storage"><span class="ico">▱</span><span>その他保管庫</span></button>
   </nav>
 </div>
 
@@ -1788,7 +1814,8 @@ function privateBoardPath(url) {
   // Restrict new internal reading to the shared record/card/file trees and public-to-team root text documents.
   if(/^(?:README|share|share-teiki|board|talk)\.md$/.test(p))return p;
   if(/^files\//.test(p))return /\.[A-Za-z0-9]{1,12}$/.test(p)?p:null;
-  if(!/^(?:cards|pdca|hikitsugi|grok|log|archive)\//.test(p))return null;
+  if(/^archive\/storage\/(?:common|azusa|sui|yui|shiori)\//.test(p))return /\.[A-Za-z0-9]{1,12}$/.test(p)?p:null;
+  if(!/^(?:pdca|grok|log|archive)\//.test(p))return null;
   if(!/\.(?:md|txt|pdf|png|jpg|jpeg|gif|webp|heic|mp4|webm|mov|m4v|csv)$/i.test(p))return null;
   return p;
 }
@@ -1908,6 +1935,25 @@ function scrollTabTop() {
   if(document.documentElement)document.documentElement.scrollTop=0;
   if(document.body)document.body.scrollTop=0;
 }
+
+// KAY: private source files. Never copy the legacy cards into this view before sorting.
+var KAY_MEMBERS=[['azusa','梓'],['sui','翠'],['yui','結'],['shiori','栞']];
+var KAY_STORAGE=[['common','全体']].concat(KAY_MEMBERS);
+var kayJobData=null,kayMember='sui',kayCommonMember='sui',kayJobSeq=0;
+function renderBooks(){var box=$('booksList');if(box)box.innerHTML=getTok()?renderBooksHtml():'<div class="empty">接続設定が必要です</div>';}
+function refreshBooks(){var box=$('booksList');if(!getTok()){renderBooks();return Promise.resolve();}box.innerHTML='<div class="empty">知識本を読み込んでいます</div>';return loadBooks(true).then(renderBooks).catch(function(){box.innerHTML='<div class="empty">知識本を取得できませんでした</div>';});}
+function readJobFile(id){return apiGetText('jobcards/'+id+'.json').then(function(x){var o=JSON.parse(x.text);if(!o||!Array.isArray(o.rules)||o.rules.some(function(r){return !r||typeof r.id!=='string'||typeof r.job!=='string'||typeof r.text!=='string'||typeof r.daily!=='boolean';}))throw Error('jobcard format');if(new Set(o.rules.map(function(r){return r.id;})).size!==o.rules.length)throw Error('duplicate id');if(id!=='common'&&(!o.counts||typeof o.counts!=='object'||Array.isArray(o.counts)||Object.keys(o.counts).some(function(k){return !Number.isInteger(o.counts[k])||o.counts[k]<0;})))throw Error('count format');return o;});}
+function kayCount(m,id){var c=kayJobData[m].counts;return Object.prototype.hasOwnProperty.call(c,id)?c[id]:0;}
+function kayGroups(rules,m,showCount,refs){var a=rules.slice().sort(function(x,y){return kayCount(m,y.id)-kayCount(m,x.id);});var groups=Array.from(new Set(a.map(function(r){return r.job;})));return groups.map(function(j){return '<section class="kay-job"><h3>'+esc(j)+'</h3>'+a.filter(function(r){return r.job===j;}).map(function(r){var n=kayCount(m,r.id);return '<div class="kay-rule"><span>'+esc(r.text)+(refs&&refs.has(r.id)?'<small class="note-soft"> ②全体ルール参照</small>':'')+'</span>'+(showCount?'<span class="kay-count '+(n>=2?'two':n===1?'one':'')+'">'+Math.min(n,2)+'/2</span>':'')+'</div>';}).join('')+'</section>';}).join('')||'<div class="empty">項目なし</div>';}
+function kayChooser(key,selected){return '<div class="kay-members">'+KAY_MEMBERS.map(function(m){return '<button type="button" data-kay-select="'+key+'" data-member="'+m[0]+'" aria-pressed="'+(selected===m[0])+'">'+m[1]+'</button>';}).join('')+'</div>';}
+function kayDetail(id,title,body,daily,open){return '<details class="kay-section'+(daily?' required':'')+'" data-kay-group="'+id+'"'+(open?' open':'')+'><summary>'+title+'</summary><div class="kay-section-body">'+body+'</div></details>';}
+function renderJobCards(){var box=$('jobsList');if(!kayJobData)return;var opened=Array.from(box.querySelectorAll('details[open]')).map(function(d){return d.dataset.kayGroup;});var common=kayJobData.common.rules,p=kayJobData[kayMember].rules;var refs=common.filter(function(r){return !r.daily&&kayCount(kayMember,r.id)>=2;});var personalDaily=p.filter(function(r){return r.daily||kayCount(kayMember,r.id)>=2;});var normal=p.filter(function(r){return !r.daily&&kayCount(kayMember,r.id)<2;});box.innerHTML=kayDetail('g1','① 毎朝見る全体ルール',kayGroups(common.filter(function(r){return r.daily;}),kayCommonMember,false),true,opened.includes('g1'))+kayDetail('g2','② 必要に応じて見る全体ルール',kayChooser('common',kayCommonMember)+kayGroups(common.filter(function(r){return !r.daily;}),kayCommonMember,true),false,opened.includes('g2'))+kayDetail('g3','③ 毎朝見る個人ルール',kayChooser('personal',kayMember)+kayGroups(personalDaily.concat(refs),kayMember,true,new Set(refs.map(function(r){return r.id;}))),true,opened.includes('g3'))+kayDetail('g4','④ 必要に応じて見る個人ルール',kayChooser('personal',kayMember)+kayGroups(normal,kayMember,true),false,opened.includes('g4'));}
+function loadJobCards(){var box=$('jobsList'),seq=++kayJobSeq;if(!getTok()){box.innerHTML='<div class="empty">接続設定が必要です</div>';return;}box.innerHTML='<div class="empty">ジョブカードを読み込んでいます</div>';kayJobData=null;return Promise.all(['common'].concat(KAY_MEMBERS.map(function(m){return m[0];})).map(function(id){return readJobFile(id).then(function(o){return [id,o];});})).then(function(entries){if(seq!==kayJobSeq)return;var next=Object.fromEntries(entries);var commonIds=new Set(next.common.rules.map(function(r){return r.id;}));KAY_MEMBERS.forEach(function(m){if(next[m[0]].rules.some(function(r){return commonIds.has(r.id);}))throw Error('ambiguous id');});kayJobData=next;renderJobCards();}).catch(function(){if(seq===kayJobSeq)box.innerHTML='<div class="empty">ジョブカードを取得できませんでした。<button class="mini-btn" type="button" data-kay-retry>再読み込み</button></div>';});}
+function renderStorage(){var box=$('storageList');box.innerHTML=KAY_STORAGE.map(function(m){return '<details class="kay-section" data-storage-root="'+m[0]+'"><summary>'+m[1]+'</summary><div class="kay-section-body kay-storage-files"></div></details>';}).join('');box.querySelectorAll('details').forEach(function(d){d.addEventListener('toggle',function(){if(d.open)loadStorageFolder(d,'archive/storage/'+d.dataset.storageRoot);});});}
+function safeStoragePath(p){return /^archive\/storage\/(common|azusa|sui|yui|shiori)(\/|$)/.test(p)&&!p.split('/').some(function(t){return !t||t==='.'||t==='..'||/[?#\\\u0000-\u001f]/.test(t)||/(vault|secret|token|password|credential|key-vault)/i.test(t);});}
+function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySelector('.kay-storage-files');var seq=(box._seq||0)+1;box._seq=seq;if(!getTok()){box.textContent='接続設定が必要です';return;}box.textContent='読み込み中…';apiGetJson(p.split('/').map(encodeURIComponent).join('/'),null).then(function(r){if(box._seq!==seq)return;if(!r||!Array.isArray(r.json))throw Error('folder format');var a=r.json.filter(function(x){return x&&x.name!=='.gitkeep'&&safeStoragePath(x.path)&&x.path.slice(0,p.length+1)===p+'/'&&(x.type==='file'||x.type==='dir');});var back=p.split('/').length>3?'<button type="button" class="file-link" data-storage-folder="'+esc(p.slice(0,p.lastIndexOf('/')))+'">← 戻る</button>':'';box.innerHTML=back+(a.map(function(x){return x.type==='dir'?'<button type="button" class="file-link" data-storage-folder="'+esc(x.path)+'">'+esc(x.name)+'</button>':'<button type="button" class="file-link" data-storage-file="'+esc(x.path)+'">'+esc(x.name)+'</button>';}).join('')||'<div class="empty">保管内容なし</div>');}).catch(function(){if(box._seq===seq)box.textContent='取得できませんでした。開き直してください。';});}
+function openStorageFile(p){if(!safeStoragePath(p))return;openPrivateUrl(GH_BLOB+p.split('/').map(encodeURIComponent).join('/'),p.split('/').pop());}
+
 function switchTab(tab, refreshNow) {
   var changed=state.tab!==tab;
   state.tab = tab;
@@ -1921,6 +1967,9 @@ function switchTab(tab, refreshNow) {
   if (tab === 'news') loadNews();
   if (tab === 'chat') loadChat(changed?'unread':undefined);
   if (tab === 'log') loadLog();
+  if (tab === 'jobs') loadJobCards();
+  if (tab === 'books') refreshBooks();
+  if (tab === 'storage') renderStorage();
   if (tab === 'now') {
     if(refreshNow)loadNowData(refreshNow==='fresh');
     else renderNow();
@@ -2348,7 +2397,7 @@ function renderNews() {
       });
     }
   });
-  if (!cards.length) { box.innerHTML = '<div class="empty">定期報告はまだありません</div>'; return; }
+  if(!cards.some(function(n){return n.title==='AIニュース';}))cards.push({id:'ai-news',tag:'AIニュース',title:'AIニュース',body:'未登録'});
   box.innerHTML = cards.map(function (n) {
     return '<button type="button" class="news-card" data-news="' + esc(n.id) + '">'
       + '<div class="news-top"><span class="badge b-active">' + esc(n.tag) + '</span></div>'
@@ -2367,8 +2416,8 @@ function loadNews() {
     state.loaded.news = true;
     renderNews();
   }).catch(function () {
-    state.teiki = '';
-    renderNews();
+    state.teiki = null;
+    var box=$('newsList'); if(box)box.innerHTML='<div class="empty">ニュースを取得できませんでした。タブを開き直してください。</div>';
   });
 }
 
@@ -2972,16 +3021,10 @@ function renderLog() {
     var sf = parseShareFiles(state.share || '');
     sf.groups.forEach(function (g) {
       g.items.forEach(function (it) {
-        if (hayHas(g.title + ' ' + it.title + ' ' + it.url, q)&&unique(docKey(it.url))) rows.push('<button type="button" class="file-link" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</button>');
+        if (!/\/pokoden\/ai-board\/blob\/main\/(?:cards|hikitsugi)\//.test(it.url)&&hayHas(g.title + ' ' + it.title + ' ' + it.url, q)&&unique(docKey(it.url))) rows.push('<button type="button" class="file-link" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</button>');
       });
     });
-    document.querySelectorAll('#memberMemoryChips [data-memory]').forEach(function (b) {
-      var path = b.getAttribute('data-memory'), label = b.textContent.trim();
-      if (hayHas(label + ' ' + path, q)&&unique('doc:'+path)) rows.push('<button type="button" class="file-link" data-card="' + esc(path) + '">' + esc(label) + '</button>');
-    });
-    cardPaths(state.share || '').forEach(function (p) {
-      if (hayHas(p, q)&&unique('doc:'+p)) rows.push('<button type="button" class="file-link" data-card="' + esc(p) + '">' + esc(p) + '</button>');
-    });
+
     var warning='';
     if(state.gijiStatus==='loading'||state.gijiPrevStatus==='loading')warning+='<div class="empty" role="status">議事ログを確認中です。検索結果はまだ確定していません。</div>';
     if(state.gijiStatus==='error'||state.gijiPrevStatus==='error'||state.gijiPrevStatus==='missing')warning+='<div class="empty" role="status">一部の議事ログは未確認です。検索結果は不完全です。<button type="button" class="mini-btn" id="gijiRetry">再読み込み</button></div>';
@@ -3047,21 +3090,15 @@ function renderLog() {
   }
   if (f === 'file') {
     var parsed = parseShareFiles(state.share || '');
-    var fh = '<div class="group-lab">目次</div>';
-    fh += parsed.toc.map(function (t) { return '<div class="file-link">' + esc(t) + '</div>'; }).join('') || '<div class="empty">目次はありません</div>';
+    var fh = '';
     parsed.groups.forEach(function (g) {
       fh += '<div class="group-lab">' + esc(g.title) + '</div>';
-      fh += g.items.filter(function(it){return !isMeetingFile(it.url);}).map(function (it) { return '<a class="file-link" href="#" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</a>'; }).join('') || '<div class="empty">なし</div>';
+      fh += g.items.filter(function(it){return !isMeetingFile(it.url)&&!/\/pokoden\/ai-board\/blob\/main\/(?:cards|hikitsugi)\//.test(it.url);}).map(function (it) { return '<a class="file-link" href="#" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</a>'; }).join('') || '<div class="empty">なし</div>';
     });
     box.innerHTML = fh;
     return;
   }
-  if (f === 'card') {
-    var seg = '<div class="seg" id="cardPaneSeg"><button type="button" data-cp="card"' + (state.cardPane !== 'books' ? ' class="active"' : '') + '>カード</button><button type="button" data-cp="books"' + (state.cardPane === 'books' ? ' class="active"' : '') + '>知識本</button></div>';
-    if (state.cardPane === 'books') { box.innerHTML = seg + renderBooksHtml(); return; }
-    var paths = cardPaths(state.share || '');
-    box.innerHTML = seg + (paths.map(function (p) { return '<button type="button" class="file-link" data-card="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') || '<div class="empty">カードはありません</div>');
-  }
+  if (f === 'card') { box.innerHTML = ''; }
 }
 
 /* ===== 知識本（grok/） ===== */
@@ -3118,7 +3155,7 @@ function renderBooksHtml() {
     + '<button type="button" class="mini-btn pri book-add" id="bookAddBtn">＋ 新しい本を追加</button></div>';
   if (!state.books) {
     h += '<div class="empty" id="bookLoading">知識本を読み込んでいます</div>';
-    loadBooks().then(function () { if (state.logFilter === 'card' && state.cardPane === 'books') renderLog(); }).catch(function () {
+    loadBooks().then(function () { if (state.tab === 'books') renderBooks(); }).catch(function () {
       var el = $('bookLoading'); if (el) el.textContent = '知識本を読めませんでした';
     });
     return h;
@@ -3186,7 +3223,7 @@ function saveNewBook() {
     return apiPut(path, text, null, '知識本を追加: ' + safe).then(function () {
       showToast('知識本を追加しました');
       closeAllSheets();
-      return loadBooks(true).then(function () { renderLog(); });
+      return refreshBooks();
     }).catch(function () { err.textContent = '保存できませんでした。'; });
   });
 }
@@ -3752,6 +3789,10 @@ function bindUi() {
     renderAlert(true);
   });
   document.querySelector('main').addEventListener('click', function (e) {
+    var ksel=e.target.closest('[data-kay-select]');if(ksel&&kayJobData){if(ksel.dataset.kaySelect==='common')kayCommonMember=ksel.dataset.member;else kayMember=ksel.dataset.member;renderJobCards();return;}
+    if(e.target.closest('[data-kay-retry]')){loadJobCards();return;}
+    var kfolder=e.target.closest('[data-storage-folder]');if(kfolder){loadStorageFolder(kfolder.closest('details'),kfolder.dataset.storageFolder);return;}
+    var kfile=e.target.closest('[data-storage-file]');if(kfile){openStorageFile(kfile.dataset.storageFile);return;}
     var card = e.target.closest('[data-list]');
     if (card) { openListDetail(card.getAttribute('data-list'), card.getAttribute('data-id')); return; }
     var rq = e.target.closest('[data-req]');
@@ -3761,7 +3802,7 @@ function bindUi() {
       var cards = $('newsList')._cards || [];
       var item = cards.filter(function (n) { return n.id === news.getAttribute('data-news'); })[0];
       if (item) {
-        var rich = item.title === 'その他ニュース' || (item.title === 'イベント報告' && isKayNewsHtml(item.body));
+        var rich = item.title === 'その他ニュース' || ((item.title === 'イベント報告'||item.title==='AIニュース') && isKayNewsHtml(item.body));
         openDetail(item.title, rich ? renderKayNews(item.body) : '<div class="teiki">' + renderShareMd(item.body, null, item.title) + '</div>');
       }
       return;
@@ -3859,7 +3900,7 @@ function bindUi() {
         showToast('保存しました');
         if (bp === 'grok/' + BOOK_INDEX) state.bookIndex = null;
         openBook(bp.slice(5));
-        loadBooks(true).then(function () { renderLog(); }).catch(function () {});
+        refreshBooks();
       }).catch(function () { showToast('保存できませんでした'); });
       return;
     }
@@ -3937,11 +3978,11 @@ function bindUi() {
   $('chatLatestBtn').addEventListener('click',function(){if(state.tab==='chat')jumpChat('bottom');});
 
   $('logSearch').addEventListener('input', function () { state.logQuery = $('logSearch').value; renderLog(); });
-  $('logList').addEventListener('input', function (e) {
+  $('booksList').addEventListener('input', function (e) {
     if (e.target && e.target.id === 'bookSearch') {
       state.bookQuery = e.target.value;
       var pos = e.target.selectionStart;
-      renderLog();
+      renderBooks();
       var inp = $('bookSearch');
       if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (err) {} }
     }
@@ -4154,6 +4195,9 @@ function bootData() {
   if (state.tab === 'news') loadNews();
   if (state.tab === 'chat') loadChat('unread');
   if (state.tab === 'log') loadLog();
+  if (state.tab === 'jobs') loadJobCards();
+  if (state.tab === 'books') refreshBooks();
+  if (state.tab === 'storage') renderStorage();
 }
 
 function setupSheets() {
