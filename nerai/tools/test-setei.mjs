@@ -28,12 +28,43 @@ check('マイジャグラーV と VI は同じ表で設置機種は別', S.table
 log('');
 log('=== B. 名前のそろえ方（core.js の normMachine を使っているか） ===');
 const NC = require(path.join(ROOT, 'nerai/core.js'));
-const variants = [['ＬネオアイムジャグラーＥＸ', 'ネオアイムジャグラーEX'], ['アイムジャグラーEX-TP', 'SアイムジャグラーEX-TP'], ['ジャグラーガールズ', 'ジャグラーガールズSS'],
+const variants = [['ＬネオアイムジャグラーＥＸ', 'ネオアイムジャグラーEX'], ['アイムジャグラーEX-TP', 'SアイムジャグラーEX-TP'],
   ['Sゴーゴージャグラー3', 'ゴーゴージャグラー3'], ['ハッピージャグラー VIII', 'ハッピージャグラーVIII'], ['マイジャグラーＶ', 'マイジャグラーV']];
 for (const [v, want] of variants) {
   const tf = S.tableFor(v);
   log('  ' + v + ' → core.js の normMachine：' + NC.normMachine(v) + ' ／ setei.js：' + tf.machine + '（' + tf.matchedBy + '）表 ' + tf.table);
   check('表記ゆれ ' + v, tf.machine === want && !!tf.table);
+}
+
+log('');
+log('=== B2. ジャグラーガールズ（SSなし）を SS に変換しないか ===');
+for (const [m, set] of [['ジャグラーガールズ', undefined], ['ジャグラーガールズ', { alias: { 'ジャグラーガールズ': 'ジャグラーガールズSS' } }], ['Ｓジャグラーガールズ', undefined], ['ジャグラーガールズ ', undefined]]) {
+  const e = S.estimate(m, 3000, 12, 12, set ? { set } : undefined);
+  log('  「' + m + '」' + (set ? '（別名の設定あり）' : '') + ' → core.js の normMachine：' + NC.normMachine(m, set) + ' ／ setei.js：' + e.machineResolved + ' 表 ' + e.table + ' フラグ ' + e.flag);
+  check('「' + m + '」は SS に変換せず確率表なし', !e.estimated && e.table === null && e.flags.includes('確率表なし') && e.machineResolved !== 'ジャグラーガールズSS');
+}
+{
+  const e = S.estimate('ジャグラーガールズSS', 3000, 12, 12);
+  check('「ジャグラーガールズSS」は SS の表で計算する', e.estimated && e.table === 'ジャグラーガールズSS');
+}
+
+log('');
+log('=== B3. 推定機械割 ===');
+{
+  const e = S.estimate('マイジャグラーV', 3000, 12, 12);
+  const manual = e.p.reduce((a, x, i) => a + x * S.TABLES['マイジャグラー'].payout[i], 0);
+  check('推定機械割 = Σ 推定確率 × 公式出玉率', Math.abs(e.payout - manual) < 1e-12, String(e.payout));
+  const z = S.estimate('マイジャグラーV', 0, 0, 0);
+  check('推定しない行の推定機械割は null', z.payout === null);
+  const k = S.estimate('クランキークレスト', 3000, 12, 12);
+  check('対象外機種の推定機械割は null', k.payout === null);
+  const miss = Object.values(S.TABLES).filter(t => !(Array.isArray(t.payout) && t.payout.length === 6));
+  check('登録した確率表はすべて公式の出玉率を持つ', miss.length === 0, Object.keys(S.TABLES).length + '表');
+  const save = S.TABLES['マイジャグラー'].payout;
+  delete S.TABLES['マイジャグラー'].payout;
+  const np = S.estimate('マイジャグラーV', 3000, 12, 12);
+  S.TABLES['マイジャグラー'].payout = save;
+  check('公式の出玉率が無い表では推定機械割は null（推定自体はする）', np.estimated && np.payout === null);
 }
 
 log('');
@@ -81,19 +112,24 @@ const text = fs.readFileSync(csvPath, 'utf8').replace(/^\ufeff/, '');
 const lines = text.trimEnd().split('\n');
 const header = lines[0].split(',');
 check('CSV の見出しが仕様どおり', header.join(',') === S.CSV_HEADER.join(','), header.length + '列');
+check('CSV に推定機械割・計算式の版の列がある', header.includes('推定機械割（%、実戦時の期待収益ではない）') && header.includes('計算式の版'));
 // 元データから画面用の呼び方（estimateRow）で計算し直し、CSV の文字と1文字ずつ比べる
 const dir = '/workspace/team-data/nerai';
+const loadedAll = [];
 const src = [];
 for (const f of fs.readdirSync(dir).filter(f => /^2026-\d\d\.json$/.test(f)).sort()) {
   const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+  loadedAll.push(j);
   for (const a of j.rows) {
     const r = { d: a[0], s: a[1], m: a[2], t: String(a[3]), g: a[4], bb: a[5], rb: a[6] };
     if (!S.TARGET_STORES.includes(r.s)) continue;
     const tf = S.tableFor(r.m);
     if (!(/ジャグラー/.test(String(r.m)) || tf.table || tf.excluded)) continue;
-    src.push(S.estimateRow(r));
+    src.push(r);
   }
 }
+const ITEMS = S.itemStatus(loadedAll);
+for (let i = 0; i < src.length; i++) src[i] = S.estimateRow(src[i], { items: ITEMS.status(src[i].d) });
 src.sort((a, b) => a.d.localeCompare(b.d) || a.s.localeCompare(b.s, 'ja') || String(a.m).localeCompare(String(b.m), 'ja') || String(a.t).localeCompare(String(b.t), 'ja', { numeric: true }));
 const regen = S.toCSV(src);
 const same = regen === text;
@@ -112,7 +148,9 @@ for (let i = 1; i < lines.length; i++) {
     if (cell === '') { bad = true; continue; }
     const d = Math.abs(Number(cell) - vals[k]); maxd = Math.max(maxd, d); if (d > 0) bad = true;
   }
-  if ((c[22] || '') !== e.flag || (c[20] || '') !== (e.tableVersion || '') || c[23] !== S.periodOf(c[0])) bad = true;
+  { const pc = c[header.indexOf('推定機械割（%、実戦時の期待収益ではない）')]; if (e.payout === null ? pc !== '' : (pc === '' || Math.abs(Number(pc) - e.payout) > 0)) bad = true; }
+  if (c[header.indexOf('計算式の版')] !== e.formulaVersion) bad = true;
+  if ((c[header.indexOf('欠損フラグ')] || '') !== e.flag || (c[header.indexOf('確率表の版')] || '') !== (e.tableVersion || '') || c[header.indexOf('期間')] !== S.periodOf(c[0])) bad = true;
   if (bad) rowDiff++;
   n++;
 }
@@ -129,6 +167,84 @@ for (const f of ['nerai/core.js', 'nerai/index.html', 'nerai/auto.js', 'nerai/ch
   const a = execSync('git -C ' + ROOT + ' rev-parse ' + base + ':' + f, { encoding: 'utf8' }).trim();
   const b = execSync('git -C ' + ROOT + ' hash-object ' + ROOT + '/' + f, { encoding: 'utf8' }).trim();
   check(f + ' が main と同じ', a === b, a.slice(0, 10));
+}
+
+log('');
+log('=== H. 欠損と、項目自体の廃止・列なしを区別するか ===');
+{
+  // 実際のデータの項目の状態
+  log('  実際のデータ：列 ' + JSON.stringify(ITEMS.columns) + ' 廃止の始まり ' + JSON.stringify(ITEMS.retiredFrom));
+  check('実際のデータでは総G・BB・RB の列があり、廃止も無い', ['g', 'bb', 'rb'].every(k => ITEMS.columns[k] === 'あり' && ITEMS.retiredFrom[k] == null));
+
+  // 場合1：RB の列ごと無い
+  const noCol = [{ cols: ['d', 's', 'm', 't', 'g', 'bb'], rows: [
+    ['2027-02-01', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12],
+    ['2027-02-01', 'マルハン五所川原', 'マイジャグラーV', '2', 3000, 12]] }];
+  const s1 = S.itemStatus(noCol);
+  const e1 = S.estimate('マイジャグラーV', 3000, 12, null, { items: s1.status('2027-02-01') });
+  log('  列ごと欠ける：列 ' + JSON.stringify(s1.columns) + ' → フラグ ' + e1.flag + ' 区分 ' + e1.exclusion);
+  check('RB の列ごと無い → RB列なし（欠損ではない）', s1.columns.rb === '列なし' && e1.flag === 'RB列なし' && !e1.estimated && e1.p === null && e1.verificationTarget === false && e1.exclusion === '項目廃止');
+
+  // 場合2：2027-02-01 から全店の全行で RB が空
+  const retired = [{ cols: ['d', 's', 'm', 't', 'g', 'bb', 'rb'], rows: [
+    ['2027-01-31', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12, 10],
+    ['2027-01-31', 'マルハン五所川原', 'マイジャグラーV', '2', 3000, 12, null],
+    ['2027-01-31', 'マルハン弘前', 'マイジャグラーV', '3', 3000, 12, 9],
+    ['2027-02-01', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12, null],
+    ['2027-02-01', 'マルハン五所川原', 'マイジャグラーV', '2', 3000, 12, ''],
+    ['2027-02-01', 'マルハン弘前石渡', 'マイジャグラーV', '3', 3000, 12, null],
+    ['2027-02-02', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12, null] ] }];
+  const s2 = S.itemStatus(retired);
+  log('  ある日から全行空：廃止の始まり ' + JSON.stringify(s2.retiredFrom));
+  check('RB の廃止の始まりは 2027-02-01', s2.retiredFrom.rb === '2027-02-01' && s2.retiredFrom.bb == null);
+  const before = S.estimate('マイジャグラーV', 3000, 12, null, { items: s2.status('2027-01-31') });
+  check('廃止より前の日の一部の空 → RB欠損', before.flag === 'RB欠損' && before.exclusion === '欠損' && before.verificationTarget === false);
+  const after = S.estimate('マイジャグラーV', 3000, 12, null, { items: s2.status('2027-02-01') });
+  check('廃止の日以降の空 → RB廃止（欠損と区別）', after.flag === 'RB廃止' && after.exclusion === '項目廃止' && after.verificationTarget === false && after.p === null && after.mean === null && after.payout === null);
+  const after2 = S.estimate('マイジャグラーV', 3000, 12, null, { items: s2.status('2027-02-02') });
+  check('廃止の翌日も RB廃止', after2.flag === 'RB廃止');
+  const valued = S.estimate('マイジャグラーV', 3000, 12, 10, { items: s2.status('2027-02-01') });
+  check('廃止の項目に値が残っていても推定しない', !valued.estimated && valued.flag === 'RB廃止');
+  const ok = S.estimate('マイジャグラーV', 3000, 12, 10, { items: s2.status('2027-01-31') });
+  check('廃止より前で値がある行は推定し、検証対象になる', ok.estimated && ok.verificationTarget === true && ok.exclusion === null);
+
+  // 場合3：1つの店だけ空（全店ではない）→ 廃止にしない
+  const oneStore = [{ cols: ['d', 's', 'm', 't', 'g', 'bb', 'rb'], rows: [
+    ['2027-02-01', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12, null],
+    ['2027-02-01', 'マルハン五所川原', 'マイジャグラーV', '2', 3000, 12, 8] ] }];
+  const s3 = S.itemStatus(oneStore);
+  check('1つの店だけ空なら廃止にしない', s3.retiredFrom.rb == null);
+
+  // 場合4：廃止と欠損が同時
+  const both = S.estimate('マイジャグラーV', null, 12, null, { items: { rb: '廃止' } });
+  check('総G欠損と RB廃止 が同時 → 区分は項目廃止・欠損', both.flag === '総G欠損・RB廃止' && both.exclusion === '項目廃止・欠損');
+
+  // 場合5：対象外の店（弘前）にだけ値が残っていても、3店舗が全部空なら廃止
+  const other = [{ cols: ['d', 's', 'm', 't', 'g', 'bb', 'rb'], rows: [
+    ['2027-02-01', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12, null],
+    ['2027-02-01', 'マルハン五所川原', 'マイジャグラーV', '2', 3000, 12, null],
+    ['2027-02-01', 'マルハン弘前石渡', 'マイジャグラーV', '3', 3000, 12, null],
+    ['2027-02-01', 'マルハン弘前', 'マイジャグラーV', '4', 3000, 12, 9] ] }];
+  check('廃止の判定は3店舗だけでする（対象外の店の値は見ない）', S.itemStatus(other).retiredFrom.rb === '2027-02-01');
+
+  // 場合6：ある月から列ごと無くなった（前の月には列がある）→ その期間は全行空なので廃止
+  const later = [{ cols: ['d', 's', 'm', 't', 'g', 'bb', 'rb'], rows: [['2027-01-31', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12, 9]] },
+    { cols: ['d', 's', 'm', 't', 'g', 'bb'], rows: [['2027-02-01', 'マルハン青森柏', 'マイジャグラーV', '1', 3000, 12]] }];
+  const s6 = S.itemStatus(later);
+  const e6 = S.estimate('マイジャグラーV', 3000, 12, null, { items: s6.status('2027-02-01') });
+  check('前の月に列があり、ある月から列ごと無い → その日から RB廃止', s6.retiredFrom.rb === '2027-02-01' && e6.flag === 'RB廃止' && e6.exclusion === '項目廃止');
+
+  // 書き出しの列
+  const csv1 = S.toCSV([S.estimateRow({ d: '2027-02-01', s: 'マルハン青森柏', m: 'マイジャグラーV', t: '1', g: 3000, bb: 12, rb: null }, { items: { rb: '廃止' } }),
+    S.estimateRow({ d: '2026-07-01', s: 'マルハン青森柏', m: 'マイジャグラーV', t: '1', g: 3000, bb: 12, rb: null }),
+    S.estimateRow({ d: '2026-07-01', s: 'マルハン青森柏', m: 'マイジャグラーV', t: '2', g: 3000, bb: 12, rb: 10 })]);
+  const ls = csv1.trimEnd().split('\n');
+  log('  書き出し：' + ls.join(' ／ '));
+  check('書き出しで RB廃止・RB欠損・対象 を区別する', /,RB廃止,対象外,項目廃止,/.test(ls[1]) && /,RB欠損,対象外,欠損,/.test(ls[2]) && /,,対象,,/.test(ls[3]));
+
+  // 0 は欠損でも廃止でもない
+  const zero = S.estimate('マイジャグラーV', 3000, 0, 0);
+  check('BB=0・RB=0 は欠損ではない', zero.estimated && zero.flag === '');
 }
 
 log('');

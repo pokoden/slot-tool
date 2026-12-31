@@ -10,7 +10,9 @@
 (function (root) {
 'use strict';
 
-const VERSION = 'setei-1.0 2026-12-31';
+const VERSION = 'setei-1.1 2026-12-31';
+// 計算式の版：多項分布・一様事前（翠の決定 2026-12-31）。式を変えたら上げる。
+const FORMULA_VERSION = '多項分布・一様事前-1.0';
 const CHECKED = '2026-12-31';
 
 // 確率表（北電子公式の製品情報ページの確率表。2026-12-31 に梓が照合）
@@ -119,7 +121,10 @@ function periodOf(d) {
 // 設定狙いツール本体（core.js の NC）が読み込まれていれば、その normMachine をそのまま使う。
 // 無ければ、core.js と同じ規則（nz・FIX_ALIAS・保存された別名）をここで使う。
 const nz = s => String(s == null ? '' : s).normalize('NFKC').replace(/\s+/g, ' ').trim();
-const FIX_ALIAS = { 'ジャグラーガールズ': 'ジャグラーガールズSS', 'アイムジャグラーEX-TP': 'SアイムジャグラーEX-TP' };
+// core.js の FIX_ALIAS と同じ物。ただし「ジャグラーガールズ」→「ジャグラーガールズSS」は入れない（別機種のため。2026-12-31 翠の監査）。
+const FIX_ALIAS = { 'アイムジャグラーEX-TP': 'SアイムジャグラーEX-TP' };
+// 別機種なので、そろえた結果が SS になっても元の名前が SS なしなら変換しない。
+const NO_CONVERT = { 'ジャグラーガールズ': true };
 const mKey = s => nz(s).replace(/[‐‑‒–—―−ｰ]/g, '-').replace(/[〜～]/g, '~').replace(/^(スマスロ ?|Lパチスロ ?|パチスロ ?|スロット ?|L ?|S ?)/, '').replace(/\s+/g, '');
 function coreNC() {
   if (root && root.NC && typeof root.NC.normMachine === 'function') return root.NC;
@@ -138,6 +143,8 @@ function localNorm(s, set) {
 // 戻り値：{ name: そろえた名前, by: '名前そのまま' | '別名' | '表記ゆれ' | null }
 function resolveMachine(machineName, set) {
   const raw = nz(machineName);
+  // 「ジャグラーガールズ」（SSなし）は、本体の別名の置き換えを通さず、元の名前のまま扱う（確率表なしになる）。
+  if (NO_CONVERT[raw] || NO_CONVERT[mKey(raw)]) return { name: raw, by: null };
   const nc = coreNC();
   const norm = nc ? nz(nc.normMachine(raw, set)) : localNorm(raw, set);
   const known = n => MACHINE_TABLE[n] || EXCLUDED_MACHINES[n];
@@ -155,6 +162,56 @@ function tableFor(machineName, set) {
   if (EXCLUDED_MACHINES[r.name]) return { machine: r.name, table: null, tableVersion: null, excluded: true, matchedBy: r.by };
   const t = MACHINE_TABLE[r.name] || null;
   return { machine: r.name, table: t, tableVersion: t ? TABLES[t].version : null, excluded: false, matchedBy: r.by };
+}
+
+// ---- 項目の状態 ----
+// files: [{ cols:[...], rows:[[d,s,m,t,g,bb,rb], ...] }, ...]（team-data の月別ファイルの形）
+// 戻り値：{ columns: {g:'あり'|'列なし', ...}, retiredFrom: {g: 日付|null, ...}, status(date) → {g, bb, rb} }
+// ・列なし：どのファイルにも、その列が無い（cols に無い）。
+// ・判定に使うのは対象の3店舗（柏・五所川原・石渡）の行だけ。
+// ・廃止：ある日以降、3店舗の全行でその項目が空（null・空文字）になっている。その最初の日を retiredFrom とする。
+//   判定は全店舗の行で行う（全店で一斉に空になったかを見るため）。
+// ・それ以外の、一部の行だけの空は「欠損」。
+const ITEM_KEYS = ['g', 'bb', 'rb'];
+function itemStatus(files) {
+  const colsSeen = { g: false, bb: false, rb: false };
+  const byDate = new Map();
+  for (const f of files) {
+    const cols = f.cols || [];
+    const idx = {};
+    for (const k of ITEM_KEYS) { idx[k] = cols.indexOf(k); if (idx[k] >= 0) colsSeen[k] = true; }
+    const si = cols.indexOf('s');
+    for (const a of f.rows || []) {
+      if (si >= 0 && !TARGET_STORES.includes(nz(a[si]))) continue;
+      const d = a[cols.indexOf('d')];
+      let o = byDate.get(d);
+      if (!o) { o = { n: 0, filled: { g: 0, bb: 0, rb: 0 } }; byDate.set(d, o); }
+      o.n++;
+      for (const k of ITEM_KEYS) if (idx[k] >= 0 && !missing(a[idx[k]])) o.filled[k]++;
+    }
+  }
+  const dates = [...byDate.keys()].sort();
+  const columns = {}, retiredFrom = {};
+  for (const k of ITEM_KEYS) {
+    columns[k] = colsSeen[k] ? 'あり' : '列なし';
+    retiredFrom[k] = null;
+    if (!colsSeen[k]) continue;
+    let start = null;
+    for (let i = dates.length - 1; i >= 0; i--) {
+      if (byDate.get(dates[i]).filled[k] === 0) start = dates[i]; else break;
+    }
+    retiredFrom[k] = start;
+  }
+  const status = d => {
+    const o = {};
+    for (const k of ITEM_KEYS) {
+      if (columns[k] === '列なし') o[k] = '列なし';
+      else if (retiredFrom[k] != null && String(d) >= retiredFrom[k]) o[k] = '廃止';
+      else o[k] = 'あり';
+    }
+    return o;
+  };
+  return { columns, retiredFrom, status };
 }
 
 // ---- 事前分布 ----
@@ -177,7 +234,8 @@ function toNum(v) {
 
 // ---- 推定 ----
 // estimate(machineName, g, bb, rb, opts) →
-// { machine, machineResolved, table, tableVersion, prior, p:[6]|null, mean, variance, sd, p4, p5, flag, flags:[], estimated }
+// { machine, machineResolved, table, tableVersion, formulaVersion, prior, p:[6]|null, mean, variance, sd, p4, p5, payout, flag, flags:[], estimated }
+// payout は推定機械割（%）＝ Σ 設定sの推定確率 × 設定sの公式出玉率。実戦時の期待収益ではない。
 // 推定しない時は p・mean・variance・sd・p4・p5 を null にする（0 にしない）。
 function estimate(machineName, g, bb, rb, opts) {
   opts = opts || {};
@@ -187,12 +245,19 @@ function estimate(machineName, g, bb, rb, opts) {
   if (tf.excluded) flags.push('対象外機種');
   else if (!tf.table) flags.push('確率表なし');
 
+  // 項目の状態：opts.items = { g:'廃止', bb:'列なし', rb:'廃止' } のように、取得元から項目自体が無くなった物を渡す。
+  // 「廃止」「列なし」の項目は、その行の値が無くても「欠損」ではなく「廃止」として区別する。
+  const items = opts.items || {};
+  const retired = k => items[k] === '廃止' || items[k] === '列なし';
   const mg = missing(g), mb = missing(bb), mr = missing(rb);
-  if (mg) flags.push('総G欠損');
-  if (mb) flags.push('BB欠損');
-  if (mr) flags.push('RB欠損');
+  if (retired('g')) flags.push(items.g === '列なし' ? '総G列なし' : '総G廃止');
+  else if (mg) flags.push('総G欠損');
+  if (retired('bb')) flags.push(items.bb === '列なし' ? 'BB列なし' : 'BB廃止');
+  else if (mb) flags.push('BB欠損');
+  if (retired('rb')) flags.push(items.rb === '列なし' ? 'RB列なし' : 'RB廃止');
+  else if (mr) flags.push('RB欠損');
   let G = null, B = null, R = null;
-  if (!mg && !mb && !mr) {
+  if (!mg && !mb && !mr && !retired('g') && !retired('bb') && !retired('rb')) {
     G = toNum(g); B = toNum(bb); R = toNum(rb);
     if ([G, B, R].some(x => isNaN(x))) flags.push('数値でない');
     else {
@@ -208,11 +273,21 @@ function estimate(machineName, g, bb, rb, opts) {
     machineResolved: tf.machine,
     table: tf.table,
     tableVersion: tf.tableVersion,
+    formulaVersion: FORMULA_VERSION,
     prior: pr.label,
+    payout: null,
     p: null, mean: null, variance: null, sd: null, p4: null, p5: null,
-    flag: '', flags: flags, estimated: false
+    flag: '', flags: flags, estimated: false,
+    // 検証対象：推定できた行だけ true。欠損・廃止・列なし・不正な値・対象外は false（検証対象外として数える）。
+    verificationTarget: false, exclusion: null
   };
-  if (flags.length) { out.flag = flags.join('・'); return out; }
+  if (flags.length) {
+    out.flag = flags.join('・');
+    const ab = flags.some(f => /廃止$|列なし$/.test(f));
+    const ke = flags.some(f => /欠損$/.test(f));
+    out.exclusion = ab && ke ? '項目廃止・欠損' : ab ? '項目廃止' : ke ? '欠損' : 'その他';
+    return out;
+  }
 
   const tb = TABLES[tf.table];
   const lw = [];
@@ -235,6 +310,13 @@ function estimate(machineName, g, bb, rb, opts) {
   out.p4 = p[3] + p[4] + p[5];
   out.p5 = p[4] + p[5];
   out.estimated = true;
+  out.verificationTarget = true;
+  // 推定機械割：公式の出玉率（機械割）がある表だけ計算する。無ければ null。
+  if (Array.isArray(tb.payout) && tb.payout.length === 6 && tb.payout.every(x => typeof x === 'number' && isFinite(x))) {
+    let po = 0;
+    for (let i = 0; i < 6; i++) po += p[i] * tb.payout[i];
+    out.payout = po;
+  }
   return out;
 }
 
@@ -249,7 +331,8 @@ function estimateRow(row, opts) {
 const CSV_HEADER = ['日付', '店舗', '機種名', 'そろえた機種名', '台番', '総G', 'BB', 'RB',
   '設定1の確率', '設定2の確率', '設定3の確率', '設定4の確率', '設定5の確率', '設定6の確率',
   '平均推定設定', '設定推定の分散', '標準偏差', '設定4以上の確率', '設定5以上の確率',
-  '確率表', '確率表の版', '事前分布', '欠損フラグ', '期間'];
+  '推定機械割（%、実戦時の期待収益ではない）',
+  '確率表', '確率表の版', '計算式の版', '事前分布', '欠損フラグ', '検証対象', '検証対象外の区分', '期間'];
 function csvCell(v) {
   if (v === null || v === undefined) return '';
   const s = String(v);
@@ -262,8 +345,8 @@ function toCSV(rows) {
   for (const x of rows) {
     const p = x.p || [null, null, null, null, null, null];
     const head = [x.d, x.s, x.m, x.machineResolved, x.t].map(csvCell);
-    const nums = [x.g, x.bb, x.rb, ...p, x.mean, x.variance, x.sd, x.p4, x.p5].map(v => csvCell(numOut(v)));
-    const tail = [x.table, x.tableVersion, x.prior, x.flag, x.period].map(csvCell);
+    const nums = [x.g, x.bb, x.rb, ...p, x.mean, x.variance, x.sd, x.p4, x.p5, x.payout].map(v => csvCell(numOut(v)));
+    const tail = [x.table, x.tableVersion, x.formulaVersion, x.prior, x.flag, x.verificationTarget ? '対象' : '対象外', x.verificationTarget ? '' : x.exclusion, x.period].map(csvCell);
     lines.push(head.concat(nums, tail).join(','));
   }
   return lines.join('\n') + '\n';
@@ -278,12 +361,15 @@ function formatEstimate(e, digits) {
     mean: f(e.mean), variance: f(e.variance, 3), sd: f(e.sd, 3),
     p4: e.p4 == null ? '' : f(e.p4 * 100, 1) + '%',
     p5: e.p5 == null ? '' : f(e.p5 * 100, 1) + '%',
+    payout: e.payout == null ? '' : f(e.payout, 2) + '%',
     flag: e.flag
   };
 }
 
-const api = { VERSION, TABLES, MACHINE_TABLE, EXCLUDED_MACHINES, TARGET_STORES, PERIODS, periodOf, tableFor, estimate, estimateRow, toCSV, CSV_HEADER, formatEstimate,
-  NOTE_PRIOR: '一様事前による推定結果は、店の実際の設定投入率ではない。' };
+const api = { VERSION, FORMULA_VERSION, TABLES, MACHINE_TABLE, EXCLUDED_MACHINES, TARGET_STORES, PERIODS, periodOf, itemStatus, tableFor, estimate, estimateRow, toCSV, CSV_HEADER, formatEstimate,
+  NOTE_PRIOR: '一様事前による推定結果は、店の実際の設定投入率ではない。',
+  NOTE_PAYOUT: '推定機械割は、設定ごとの推定確率で公式の出玉率（機械割）を重みづけした平均で、実戦時の期待収益ではない。',
+  NOTE_PROVISIONAL: '総G の定義が確定するまで、推定結果は暫定扱い。' };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 root.NeraiSetei = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
