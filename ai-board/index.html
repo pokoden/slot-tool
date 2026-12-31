@@ -1379,14 +1379,11 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
     <section class="view" id="view-log">
       <div class="search-box">
         <span style="color:#8a958f;font-size:13px;white-space:nowrap;">検索</span>
-        <input type="search" id="logSearch" placeholder="入れると全種別を横断検索">
+        <input type="search" id="logSearch" placeholder="日誌・会議ログを検索">
       </div>
       <div class="chips" id="logChips">
-        <button class="chip active" data-lf="giji">議事ログ</button>
-        <button class="chip" data-lf="talk">会話ログ</button>
+        <button class="chip active" data-lf="giji">日誌</button>
         <button class="chip" data-lf="meeting">会議ログ</button>
-        <button class="chip" data-lf="done">終わった依頼</button>
-        <button class="chip" data-lf="file">保存ファイル</button>
       </div>
       <div id="memberMemoryChips" hidden></div>
       <div class="search-info" id="logSearchInfo" style="display:none"></div>
@@ -1529,7 +1526,7 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
   <div class="sheet">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h3>議事ログに1行追加</h3>
+      <h3>日誌に1行追加</h3>
       <button class="close-btn" data-close="1" type="button">×</button>
     </div>
     <label class="field-lab" for="gijiType">種類</label>
@@ -1951,7 +1948,7 @@ function renderJobCards(){var box=$('jobsList');if(!kayJobData)return;var opened
 function loadJobCards(){var box=$('jobsList'),seq=++kayJobSeq;if(!getTok()){box.innerHTML='<div class="empty">接続設定が必要です</div>';return;}box.innerHTML='<div class="empty">ジョブカードを読み込んでいます</div>';kayJobData=null;return Promise.all(['common'].concat(KAY_MEMBERS.map(function(m){return m[0];})).map(function(id){return readJobFile(id).then(function(o){return [id,o];});})).then(function(entries){if(seq!==kayJobSeq)return;var next=Object.fromEntries(entries);var commonIds=new Set(next.common.rules.map(function(r){return r.id;}));KAY_MEMBERS.forEach(function(m){if(next[m[0]].rules.some(function(r){return commonIds.has(r.id);}))throw Error('ambiguous id');});kayJobData=next;renderJobCards();}).catch(function(){if(seq===kayJobSeq)box.innerHTML='<div class="empty">ジョブカードを取得できませんでした。<button class="mini-btn" type="button" data-kay-retry>再読み込み</button></div>';});}
 function renderStorage(){var box=$('storageList');box.innerHTML=KAY_STORAGE.map(function(m){return '<details class="kay-section" data-storage-root="'+m[0]+'"><summary>'+m[1]+'</summary><div class="kay-section-body kay-storage-files"></div></details>';}).join('');box.querySelectorAll('details').forEach(function(d){d.addEventListener('toggle',function(){if(d.open)loadStorageFolder(d,'archive/storage/'+d.dataset.storageRoot);});});}
 function safeStoragePath(p){return /^archive\/storage\/(common|azusa|sui|yui|shiori)(\/|$)/.test(p)&&!p.split('/').some(function(t){return !t||t==='.'||t==='..'||/[?#\\\u0000-\u001f]/.test(t)||/(vault|secret|token|password|credential|key-vault)/i.test(t);});}
-function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySelector('.kay-storage-files');var seq=(box._seq||0)+1;box._seq=seq;if(!getTok()){box.textContent='接続設定が必要です';return;}box.textContent='読み込み中…';apiGetJson(p.split('/').map(encodeURIComponent).join('/'),null).then(function(r){if(box._seq!==seq)return;if(!r||!Array.isArray(r.json))throw Error('folder format');var a=r.json.filter(function(x){return x&&x.name!=='.gitkeep'&&safeStoragePath(x.path)&&x.path.slice(0,p.length+1)===p+'/'&&(x.type==='file'||x.type==='dir');});var back=p.split('/').length>3?'<button type="button" class="file-link" data-storage-folder="'+esc(p.slice(0,p.lastIndexOf('/')))+'">← 戻る</button>':'';box.innerHTML=back+(a.map(function(x){return x.type==='dir'?'<button type="button" class="file-link" data-storage-folder="'+esc(x.path)+'">'+esc(x.name)+'</button>':'<button type="button" class="file-link" data-storage-file="'+esc(x.path)+'">'+esc(x.name)+'</button>';}).join('')||'<div class="empty">保管内容なし</div>');}).catch(function(){if(box._seq===seq)box.textContent='取得できませんでした。開き直してください。';});}
+function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySelector('.kay-storage-files');var seq=(box._seq||0)+1;box._seq=seq;if(!getTok()){box.textContent='接続設定が必要です';return;}box.textContent='読み込み中…';Promise.all([apiGetJson(p.split('/').map(encodeURIComponent).join('/'),null),p==='archive/storage/common'?apiGetText('share.md').then(function(x){return indexedDocs(x.text,'その他保管庫・全体');}).catch(function(){return null;}):Promise.resolve([])]).then(function(result){var r=result[0],links=result[1];if(box._seq!==seq)return;if(!r||!Array.isArray(r.json))throw Error('folder format');var a=r.json.filter(function(x){return x&&x.name!=='.gitkeep'&&safeStoragePath(x.path)&&x.path.slice(0,p.length+1)===p+'/'&&(x.type==='file'||x.type==='dir');});var back=p.split('/').length>3?'<button type="button" class="file-link" data-storage-folder="'+esc(p.slice(0,p.lastIndexOf('/')))+'">← 戻る</button>':'';var linked=(links||[]).map(function(it){return '<button type="button" class="file-link" data-storage-reference="'+esc(it.path)+'">'+esc(it.title)+'</button>';}).join('');if(links===null)linked='<div class="empty">以前の保存資料を取得できませんでした</div>';box.innerHTML=back+(linked+a.map(function(x){return x.type==='dir'?'<button type="button" class="file-link" data-storage-folder="'+esc(x.path)+'">'+esc(x.name)+'</button>':'<button type="button" class="file-link" data-storage-file="'+esc(x.path)+'">'+esc(x.name)+'</button>';}).join('')||'<div class="empty">保管内容なし</div>');}).catch(function(){if(box._seq===seq)box.textContent='取得できませんでした。開き直してください。';});}
 function openStorageFile(p){if(!safeStoragePath(p))return;openPrivateUrl(GH_BLOB+p.split('/').map(encodeURIComponent).join('/'),p.split('/').pop());}
 
 function switchTab(tab, refreshNow) {
@@ -2200,11 +2197,11 @@ function gijiAppend(type, who, text, tries) {
   var line = gijiLine(n.ymd, type, who, text);
   return apiGetText(file).then(function (x) {
     var next = (x.text.endsWith('\n') ? x.text : x.text + '\n') + line + '\n';
-    return apiPut(file, next, x.sha, '議事ログに1行');
+    return apiPut(file, next, x.sha, '日誌に1行');
   }, function (e) {
     if (e.code === 404) {
-      var head = '# 議事ログ ' + n.ymd.slice(0, 7) + '\n\n';
-      return apiPut(file, head + line + '\n', null, '議事ログに1行');
+      var head = '# 日誌 ' + n.ymd.slice(0, 7) + '\n\n';
+      return apiPut(file, head + line + '\n', null, '日誌に1行');
     }
     throw e;
   }).catch(function (e) {
@@ -2926,26 +2923,15 @@ function parseTalklog(md) {
     return { date: m ? m[1] + '/' + (+m[2]) + '/' + (+m[3]) : s.title, iso: m ? m[1] + '-' + m[2] + '-' + m[3] : '', who: m ? m[4] : '', body: s.body, title: s.title };
   }).reverse();
 }
-function parseShareFiles(md) {
-  var groups = [];
-  var inSave = false, cur = null;
-  String(md || '').split('\n').forEach(function (line) {
-    if (/^## /.test(line)) { inSave = line.indexOf('保存ファイル') >= 0; cur = null; return; }
-    if (!inSave) return;
-    var h = line.match(/^###\s+(.*)$/);
-    if (h) { cur = { title: h[1].trim(), items: [] }; groups.push(cur); return; }
-    var li = line.match(/^\s*-\s*\[([^\]]+)\]\(([^)]+)\)/);
-    if (li && cur) cur.items.push({ title: li[1], url: li[2] });
+function indexedDocs(md, heading) {
+  var active=false, items=[], known=new Set();
+  String(md||'').split('\n').forEach(function(line){
+    if(/^## /.test(line)){active=line.trim()==='## '+heading;return;}
+    if(!active)return;
+    var re=/\[([^\]]+)\]\(([^)]+)\)/g,m;
+    while((m=re.exec(line))){var p=privateBoardPath(m[2]);if(p&&!known.has(p)){known.add(p);items.push({path:p,title:m[1]});}}
   });
-  var toc = [];
-  var inToc = false;
-  String(md || '').split('\n').forEach(function (line) {
-    if (/^## /.test(line)) { inToc = line.indexOf('目次') >= 0; return; }
-    if (!inToc) return;
-    var li = line.match(/^\s*-\s*(.+)$/);
-    if (li) toc.push(li[1].trim());
-  });
-  return { groups: groups, toc: toc };
+  return items;
 }
 function cardPaths(md) {
   var found = [];
@@ -2979,22 +2965,13 @@ function doneReqs() {
     return (Date.parse(b.updated_at || b.created_at || 0) || 0) - (Date.parse(a.updated_at || a.created_at || 0) || 0);
   });
 }
-function isMeetingFile(url) {
-  var p=privateBoardPath(url);
-  return !!p&&/^log\/minutes\/.*\.(pdf|md|txt)$/i.test(p);
-}
 function meetingItems(share) {
-  var parsed=parseShareFiles(share||''), items=[], known={};
-  parsed.groups.forEach(function(g){g.items.forEach(function(it){
-    if(!isMeetingFile(it.url))return;
-    var p=privateBoardPath(it.url);
-    if(!known[p]){known[p]=1;items.push({path:p,title:it.title});}
-  });});
-  // Keep old entries as a fallback even if a canonical link is not yet listed in share.md.
-  MEETING_PDFS.forEach(function(it){if(!known[it.path]){known[it.path]=1;items.push(it);}});
+  var items=indexedDocs(share,'会議ログ');
+  if(!items.length)items=indexedDocs(share,'保存ファイル').filter(function(it){return /^log\/minutes\//.test(it.path)||it.path==='log/invest-20261224-interim.md';});
+  var known=new Set(items.map(function(it){return it.path;}));
+  MEETING_PDFS.forEach(function(it){if(!known.has(it.path)){known.add(it.path);items.push(it);}});
   return items;
 }
-
 function renderLog() {
   var box = $('logList');
   var info = $('logSearchInfo');
@@ -3004,7 +2981,7 @@ function renderLog() {
   if (!getTok()) { box.innerHTML = '<div class="empty">トークンを入れると記録が読めます</div>'; return; }
   if (q) {
     info.style.display = '';
-    info.textContent = '「' + q + '」で全種別を検索しています';
+    info.textContent = '「' + q + '」で日誌・会議ログを検索しています';
     var rows = [], seen = new Set();
     function unique(key){if(seen.has(key))return false;seen.add(key);return true;}
     function docKey(url){var p=privateBoardPath(url);return 'doc:'+(p||url);}
@@ -3012,22 +2989,12 @@ function renderLog() {
       var blob = [e.date, e.iso, e.type, e.who, e.text, e.time].join(' ');
       if (hayHas(blob, q)&&unique('giji:'+JSON.stringify([e.iso,e.time,e.type,e.who,e.text]))) rows.push(logRow('giji', e.type, e.type === '決定' ? 'b-decision' : 'b-pause', e.date + (e.time ? ' ' + e.time : ''), e.who, e.text.slice(0, 80), 'data-giji="' + i + '" data-src="all"', e.type === '決定'));
     });
-    state.talklogs.board.concat(state.talklogs.app).forEach(function (e, i) {
-      if (hayHas([e.date, e.iso, e.who, e.body, e.title].join(' '), q)&&unique('talk:'+JSON.stringify([e.iso,e.title,e.who,e.body]))) rows.push(logRow('talk', '会話', 'b-talk', e.date, e.who, String(e.body || '').replace(/\n/g, ' ').slice(0, 80), 'data-talk-search="' + i + '"'));
+    meetingItems(state.share).forEach(function(it){
+      if(hayHas(it.title+' '+it.path,q)&&unique('doc:'+it.path))rows.push('<button type="button" class="file-link" data-meeting="'+esc(it.path)+'">'+esc(it.title)+'</button>');
     });
-    doneReqs().forEach(function (r) {
-      if (hayHas([r.title, r.body, r.created_at, r.updated_at, r.status].join(' '), q)&&unique('req:'+r.id)) rows.push(logRow('done', reqStatusName(r.status), 'b-done', String(r.updated_at || r.created_at || '').slice(0, 10), reqToName(r), r.title || '', 'data-req="' + esc(r.id) + '"'));
-    });
-    var sf = parseShareFiles(state.share || '');
-    sf.groups.forEach(function (g) {
-      g.items.forEach(function (it) {
-        if (!/\/pokoden\/ai-board\/blob\/main\/(?:cards|hikitsugi)\//.test(it.url)&&hayHas(g.title + ' ' + it.title + ' ' + it.url, q)&&unique(docKey(it.url))) rows.push('<button type="button" class="file-link" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</button>');
-      });
-    });
-
     var warning='';
-    if(state.gijiStatus==='loading'||state.gijiPrevStatus==='loading')warning+='<div class="empty" role="status">議事ログを確認中です。検索結果はまだ確定していません。</div>';
-    if(state.gijiStatus==='error'||state.gijiPrevStatus==='error'||state.gijiPrevStatus==='missing')warning+='<div class="empty" role="status">一部の議事ログは未確認です。検索結果は不完全です。<button type="button" class="mini-btn" id="gijiRetry">再読み込み</button></div>';
+    if(state.gijiStatus==='loading'||state.gijiPrevStatus==='loading')warning+='<div class="empty" role="status">日誌を確認中です。検索結果はまだ確定していません。</div>';
+    if(state.gijiStatus==='error'||state.gijiPrevStatus==='error'||state.gijiPrevStatus==='missing')warning+='<div class="empty" role="status">一部の日誌は未確認です。検索結果は不完全です。<button type="button" class="mini-btn" id="gijiRetry">再読み込み</button></div>';
     box.innerHTML = warning+(rows.length?rows.join(''):(warning?'<div class="empty">取得済みの記録には該当がありません</div>':'<div class="empty">見つかりませんでした</div>'));
     return;
   }
@@ -3035,33 +3002,24 @@ function renderLog() {
   var f = state.logFilter;
   if (f === 'giji') {
     var h = '<div class="act-row"><button type="button" class="mini-btn pri" id="gijiAddBtn">＋ 1行追加</button></div>';
-    if(state.gijiStatus==='loading')h+='<div class="empty" role="status">今月の議事ログを読み込んでいます…</div>';
-    else if(state.gijiStatus==='error')h+='<div class="empty" role="status">今月の議事ログを取得できませんでした。件数は未確認です。<button type="button" class="mini-btn" id="gijiRetry">再読み込み</button></div>';
-    else if(!state.giji.length)h+='<div class="empty">今月の表示できる議事ログは0件です</div>';
+    if(state.gijiStatus==='loading')h+='<div class="empty" role="status">今月の日誌を読み込んでいます…</div>';
+    else if(state.gijiStatus==='error')h+='<div class="empty" role="status">今月の日誌を取得できませんでした。件数は未確認です。<button type="button" class="mini-btn" id="gijiRetry">再読み込み</button></div>';
+    else if(!state.giji.length)h+='<div class="empty">今月の表示できる日誌は0件です</div>';
     h += state.giji.map(function (e, i) {
       return logRow('giji', e.type, e.type === '決定' ? 'b-decision' : 'b-pause', e.date + (e.time ? ' ' + e.time : ''), e.who, e.text.slice(0, 70), 'data-giji="' + i + '" data-src="cur"', e.type === '決定');
     }).join('');
     h += '<div class="prev-month"><button type="button" class="mini-btn" id="prevMonthBtn">' + (state.gijiPrevOpen ? '前月分を閉じる' : '前月分を開く') + '</button></div>';
     if (state.gijiPrevOpen) {
       if(state.gijiPrevStatus==='loading')h+='<div class="empty" role="status">前月分を読み込んでいます…</div>';
-      else if(state.gijiPrevStatus==='missing')h+='<div class="empty">前月分（'+esc(state.gijiPrevMonth)+'）の議事ログはありません</div>';
+      else if(state.gijiPrevStatus==='missing')h+='<div class="empty">前月分（'+esc(state.gijiPrevMonth)+'）の日誌はありません</div>';
       else if(state.gijiPrevStatus==='error')h+='<div class="empty" role="status">前月分を取得できませんでした。<button type="button" class="mini-btn" id="prevMonthRetry">再読み込み</button></div>';
-      else if(!state.gijiPrev.length)h+='<div class="empty">前月分（'+esc(state.gijiPrevMonth)+'）に表示できる議事ログはありません</div>';
-      else h+='<div class="group-lab">'+esc(state.gijiPrevMonth)+' の議事ログ（'+state.gijiPrev.length+'件）</div>';
+      else if(!state.gijiPrev.length)h+='<div class="empty">前月分（'+esc(state.gijiPrevMonth)+'）に表示できる日誌はありません</div>';
+      else h+='<div class="group-lab">'+esc(state.gijiPrevMonth)+' の日誌（'+state.gijiPrev.length+'件）</div>';
       h += state.gijiPrev.map(function (e, i) {
         return logRow('giji', e.type, e.type === '決定' ? 'b-decision' : 'b-pause', e.date, e.who, e.text.slice(0, 70), 'data-giji="' + i + '" data-src="prev"', e.type === '決定');
       }).join('');
     }
     box.innerHTML = h;
-    return;
-  }
-  if (f === 'talk') {
-    var th = '<div class="seg" id="talkMode"><button type="button" class="active" data-tl="board">板の会話ログ</button><button type="button" data-tl="app">アプリの会話ログ</button></div>';
-    var arr = state.talkMode === 'app' ? state.talklogs.app : state.talklogs.board;
-    th += arr.map(function (e, i) {
-      return logRow('talk', '会話', 'b-talk', e.date, e.who, String(e.body || '').replace(/\n/g, ' ').slice(0, 80), 'data-talklog="' + i + '"');
-    }).join('') || '<div class="empty">会話ログはありません</div>';
-    box.innerHTML = th;
     return;
   }
   if (f === 'meeting') {
@@ -3070,35 +3028,6 @@ function renderLog() {
     }).join('') || '<div class="empty">会議ログはありません</div>';
     return;
   }
-  if (f === 'done') {
-    var chips = '<div class="chips" id="doneChips">'
-      + [['all', 'すべて'], ['done', '完了'], ['cancel', '取消・失敗']].map(function (c) {
-        return '<button type="button" class="chip' + (state.doneFilter === c[0] ? ' active' : '') + '" data-df="' + c[0] + '">' + c[1] + '</button>';
-      }).join('') + '</div>';
-    var list = doneReqs().filter(function (r) {
-      if (state.doneFilter === 'done') return r.status === 'done';
-      if (state.doneFilter === 'cancel') return r.status === 'cancelled' || r.status === 'failed';
-      return true;
-    });
-    var shown = list.slice(0, state.doneLimit);
-    chips += shown.map(function (r) {
-      return logRow('done', reqStatusName(r.status), r.status === 'done' ? 'b-done' : 'b-pause', String(r.updated_at || r.created_at || '').slice(0, 16).replace('T', ' '), reqFromName(r.requester) + ' → ' + reqToName(r), r.title || '（タイトルなし）', 'data-req="' + esc(r.id) + '"');
-    }).join('') || '<div class="empty">終わった依頼はありません</div>';
-    if (list.length > state.doneLimit) chips += '<button type="button" class="mini-btn" id="doneMore">さらに10件</button>';
-    box.innerHTML = chips;
-    return;
-  }
-  if (f === 'file') {
-    var parsed = parseShareFiles(state.share || '');
-    var fh = '';
-    parsed.groups.forEach(function (g) {
-      fh += '<div class="group-lab">' + esc(g.title) + '</div>';
-      fh += g.items.filter(function(it){return !isMeetingFile(it.url)&&!/\/pokoden\/ai-board\/blob\/main\/(?:cards|hikitsugi)\//.test(it.url);}).map(function (it) { return '<a class="file-link" href="#" data-fileurl="' + esc(it.url) + '">' + esc(it.title) + '</a>'; }).join('') || '<div class="empty">なし</div>';
-    });
-    box.innerHTML = fh;
-    return;
-  }
-  if (f === 'card') { box.innerHTML = ''; }
 }
 
 /* ===== 知識本（grok/） ===== */
@@ -3243,10 +3172,8 @@ function loadLog() {
   return Promise.all([
     apiGetText('log/giji-' + ym + '.md').then(function (x) { if(seq===state.logReadSeq){state.giji=parseGiji(x.text);state.gijiStatus='ready';currentPaint();} }).catch(function (e) { if(seq===state.logReadSeq){state.giji=[];if(e&&e.code===404){currentMissing=true;}else{state.gijiStatus='error';currentPaint();}} }),
     apiGetText('log/giji-' + prev + '.md').then(function (x) { if(seq===state.logReadSeq){state.gijiPrev = parseGiji(x.text);state.gijiPrevStatus='ready';repoConfirmed=repoConfirmed||!!x.sha;} }).catch(function (e) { if(seq===state.logReadSeq){state.gijiPrev=[];state.gijiPrevStatus=e&&e.code===404?'missing':'error';} }),
-    apiGetText('log/talklog-board.md').then(function (x) { if(seq===state.logReadSeq)state.talklogs.board=parseTalklog(x.text); }).catch(function () {}),
-    apiGetText('log/talklog-app.md').then(function (x) { if(seq===state.logReadSeq)state.talklogs.app=parseTalklog(x.text); }).catch(function () {}),
     apiGetText('share.md').then(function (x) { if(seq===state.logReadSeq){state.share=x.text;state.shareSha=x.sha;repoConfirmed=repoConfirmed||!!x.sha;} }).catch(function () { if(seq===state.logReadSeq)state.share=''; }),
-    state.reqsLoaded ? Promise.resolve() : loadRequests()
+    Promise.resolve()
   ]).then(function () { if(seq===state.logReadSeq){if(currentMissing)state.gijiStatus=repoConfirmed?'ready':'error';state.loaded.log=true;renderLog();} }).catch(function () { if(seq===state.logReadSeq){if(currentMissing)state.gijiStatus='error';renderLog();} });
 }
 var MEMORY_SECTIONS_AI=['人となり・個性','役割・担当','環境・能力・制約','連携・連絡','経験・学び・考え方','記憶・引き継ぎ','専用カード','関連議事録'];
@@ -3792,6 +3719,7 @@ function bindUi() {
     var ksel=e.target.closest('[data-kay-select]');if(ksel&&kayJobData){if(ksel.dataset.kaySelect==='common')kayCommonMember=ksel.dataset.member;else kayMember=ksel.dataset.member;renderJobCards();return;}
     if(e.target.closest('[data-kay-retry]')){loadJobCards();return;}
     var kfolder=e.target.closest('[data-storage-folder]');if(kfolder){loadStorageFolder(kfolder.closest('details'),kfolder.dataset.storageFolder);return;}
+    var kref=e.target.closest('[data-storage-reference]');if(kref){var kp=kref.dataset.storageReference;var ku=GH_BLOB+kp.split('/').map(encodeURIComponent).join('/');if(privateBoardPath(ku)===kp)openPrivateUrl(ku,kref.textContent);return;}
     var kfile=e.target.closest('[data-storage-file]');if(kfile){openStorageFile(kfile.dataset.storageFile);return;}
     var card = e.target.closest('[data-list]');
     if (card) { openListDetail(card.getAttribute('data-list'), card.getAttribute('data-id')); return; }
@@ -4003,7 +3931,7 @@ function bindUi() {
     gijiAppend($('gijiType').value, getSenderKey(), text).then(function () {
       $('gijiText').value = '';
       closeAllSheets();
-      showToast('議事ログに追加しました');
+      showToast('日誌に追加しました');
       loadLog();
     }).catch(function () { showToast('追加できませんでした'); });
   });
