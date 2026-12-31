@@ -231,7 +231,6 @@ code.log-code.log-code-short{white-space:nowrap;overflow-wrap:normal;word-break:
 .reqBtnRow button{flex:1 1 0;min-width:0;padding:8px 2px;font-size:13px;border:1px solid #cfd6de;border-radius:8px;background:#fff;color:#333;white-space:nowrap;cursor:pointer}
 .reqBtnRow button.on{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700}
 .reqRouteWrap{margin-top:6px}
-.reqUrgentRow{display:flex;align-items:center;gap:6px;margin:10px 0 8px}
 .reqchips.reqchips-4{display:flex;gap:5px;flex-wrap:nowrap}
 .reqchips.reqchips-4 button{flex:1 1 0;min-width:0;padding:6px 2px;font-size:12px;white-space:nowrap}
 .reqWhoBar{display:flex;gap:6px;margin:8px 0 4px}
@@ -2011,11 +2010,11 @@ if(typeof document!=='undefined'&&document.getElementById){
   }
   function saveReqDraft(){
     var t=$('reqTitle');if(!t)return;
-    reqDraft={to:($('reqTo')||{}).value,route:($('reqRoute')||{}).value,type:($('reqType')||{}).value,title:t.value,body:($('reqBody')||{}).value,urgent:($('reqUrgent')||{}).checked};
+    reqDraft={to:($('reqTo')||{}).value,route:($('reqRoute')||{}).value,type:($('reqType')||{}).value,title:t.value,body:($('reqBody')||{}).value,urgent:true};
   }
   function renderRequests(){
     var view=$('view');
-    var d=reqDraft||{to:'all',route:'auto',type:'',urgent:false,title:'',body:''};
+    var d=reqDraft||{to:'all',route:'auto',type:'',urgent:true,title:'',body:''};
     var toVal=d.to||'all';
     var routeVal=d.route||'auto';
     function sel(v,x){return v===x?' selected':'';}
@@ -2038,7 +2037,6 @@ if(typeof document!=='undefined'&&document.getElementById){
       +'<label>タイトル</label><input id="reqTitle" placeholder="短く書く" value="'+esc(d.title||'')+'">'
       +'<label>本文</label><textarea id="reqBody" placeholder="やってほしい事を書く">'+esc(d.body||'')+'</textarea>'
       +'<label>画像</label><input id="reqFiles" type="file" accept="image/*" multiple>'
-      +'<label class="reqUrgentRow"><input id="reqUrgent" type="checkbox"'+(d.urgent?' checked':'')+' style="width:auto"> 急ぎ</label>'
       +'<button class="pri" id="reqSend">依頼を送る</button><div class="err" id="reqMsg"></div></div>';
     var chips='<div class="reqchips reqchips-4">'
       +[['open','動いている'],['stopped','保留・停止'],['done','完了'],['all','全部']].map(function(c){
@@ -2141,7 +2139,7 @@ if(typeof document!=='undefined'&&document.getElementById){
       /* 既存の通知処理は幸輔さん発の assignee を azusa／yui／both しか扱わないため、assignee は既存値だけを書く。
          全員・翠・栞あては assignee:'both'（従来の2人あて）にし、希望の宛先は任意欄 target に書く。 */
       var assignee=(to==='azusa'||to==='yui')?to:'both';
-      var req={id:id,created_at:now.toISOString(),requester:'kosuke',assignee:assignee,type:(($('reqType')||{}).value||''),title:title,body:body,images:images,urgent:!!$('reqUrgent').checked,status:'pending',result_commit:'',error:'',updated_at:now.toISOString()};
+      var req={id:id,created_at:now.toISOString(),requester:'kosuke',assignee:assignee,type:(($('reqType')||{}).value||''),title:title,body:body,images:images,urgent:true,status:'pending',result_commit:'',error:'',updated_at:now.toISOString()};
       if(to!=='azusa'&&to!=='yui')req.target=to;
       if(to==='shiori')req.shiori_route=(($('reqRoute')||{}).value||'auto');
       return putBytes('requests/'+id+'.json',new Blob([JSON.stringify(req,null,2)+'\n'],{type:'application/json'}),'依頼を追加');

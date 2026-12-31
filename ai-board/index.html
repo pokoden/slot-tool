@@ -1526,9 +1526,6 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
     <button type="button" class="mini-btn" id="reqFileBtn">画像を選ぶ</button>
     <span class="note-soft" id="reqFileName">選んでいません</span>
     <input type="file" id="reqFiles" accept="image/*" multiple hidden>
-    <label class="reqUrgentRow" style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:14px;">
-      <input id="reqUrgent" type="checkbox" style="width:auto"> 急ぎ
-    </label>
     <button class="submit-btn" id="reqSubmit" type="button">この内容で頼む</button>
     <button class="sub-action-btn" id="reqClearDraft" type="button">下書きを消す</button>
     <p class="note-soft" id="reqMsg"></p>
@@ -3206,11 +3203,12 @@ function markReads() {
   }).then(function () { renderChat(); showToast('既読にしました'); }).catch(function () { showToast('既読を保存できませんでした'); });
 }
 
-var reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: false };
+var reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: true };
 function loadDraft() {
   try {
     var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
     if (d && typeof d === 'object') reqDraft = Object.assign(reqDraft, d);
+    reqDraft.urgent = true;
   } catch (e) {}
 }
 function saveDraft() {
@@ -3230,7 +3228,6 @@ function syncReqForm() {
   $('reqTitleInput').value = reqDraft.title || '';
   $('reqBodyInput').value = reqDraft.body || '';
   $('reqTypeInput').value = reqDraft.type || '';
-  $('reqUrgent').checked = !!reqDraft.urgent;
   updateDraftDot();
 }
 function compressReqImage(file) {
@@ -3277,13 +3274,13 @@ function submitRequest() {
     var req = {
       id: id, created_at: now.toISOString(), requester: 'kosuke', assignee: assignee,
       type: reqDraft.type || '', title: title, body: body, images: images,
-      urgent: !!reqDraft.urgent, status: 'pending', result_commit: '', error: '', updated_at: now.toISOString()
+      urgent: true, status: 'pending', result_commit: '', error: '', updated_at: now.toISOString()
     };
     if (to !== 'azusa' && to !== 'yui') req.target = to;
     if (to === 'shiori') req.shiori_route = reqDraft.route || 'auto';
     return putBytes('requests/' + id + '.json', new Blob([JSON.stringify(req, null, 2) + '\n'], { type: 'application/json' }), '依頼を追加');
   }).then(function () {
-    reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: false };
+    reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: true };
     saveDraft();
     syncReqForm();
     $('reqFiles').value = '';
@@ -4385,9 +4382,8 @@ function bindUi() {
   $('reqTitleInput').addEventListener('input', function () { reqDraft.title = $('reqTitleInput').value; saveDraft(); });
   $('reqBodyInput').addEventListener('input', function () { reqDraft.body = $('reqBodyInput').value; saveDraft(); });
   $('reqTypeInput').addEventListener('change', function () { reqDraft.type = $('reqTypeInput').value; saveDraft(); });
-  $('reqUrgent').addEventListener('change', function () { reqDraft.urgent = $('reqUrgent').checked; saveDraft(); });
   $('reqClearDraft').addEventListener('click', function () {
-    reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: false };
+    reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: true };
     saveDraft(); syncReqForm(); showToast('下書きを消しました');
   });
   $('reqFileBtn').addEventListener('click', function () { $('reqFiles').click(); });
