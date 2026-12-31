@@ -1283,7 +1283,7 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
 
 /* KAY 7-tab design; existing board and composer geometry retained. */
 .bottom-nav .nav-btn { grid-column:span 3; min-width:0; }
-.bottom-nav .nav-btn:nth-child(n+5) { grid-column:span 4; }
+.bottom-nav .nav-btn:nth-child(n+5) { grid-column:span 3; }
 .bottom-nav .nav-btn span:not(.nav-badge) { white-space:nowrap; }
 .kay-section { border:1px solid var(--line);border-left:4px solid #b8c8bf;border-radius:14px;background:var(--card);margin:0 0 11px;overflow:hidden; }
 .kay-section.required { border-left-color:var(--accent); }
@@ -1307,6 +1307,18 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
 .kay-count.one { background:#fff4d6;color:#8a5200;border:1px solid #f0d284; }
 .kay-count.two { background:#fde4e1;color:#a32c20;border:1px solid #f2b8b1; }
 .kay-storage-files { display:grid;gap:6px; }
+#view-post .post-head { display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px; }
+#view-post h2 { margin:0;font-size:19px;overflow-wrap:anywhere; }
+#view-post .post-list { display:grid;gap:8px; }
+#view-post button { font-family:inherit; }
+#view-post .file-link { width:100%;text-align:left;margin:0;padding:12px;cursor:pointer;color:var(--ink); }
+#view-post .post-title { display:block;font-size:16px;font-weight:700;line-height:1.45;overflow-wrap:anywhere; }
+#view-post .post-meta { display:block;margin-top:3px;font-size:13px;line-height:1.5;color:var(--sub);overflow-wrap:anywhere; }
+#view-post .post-folder-title { margin:8px 0 0;font-size:13px;font-weight:700;color:var(--sub); }
+#view-post .post-back { margin-bottom:10px;color:var(--accent);font-weight:700;width:auto;min-width:110px; }
+#view-post .post-body { border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px;font-size:16px;line-height:1.7;overflow-wrap:anywhere; }
+#view-post .post-body img { max-width:100%; }
+@media (max-width:350px) { .bottom-nav .nav-btn { padding-left:1px;padding-right:1px;font-size:10px; } }
 </style>
 </head>
 <body>
@@ -1392,6 +1404,7 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
     <section class="view" id="view-jobs"><div id="jobsList"></div></section>
     <section class="view" id="view-books"><div id="booksList"></div></section>
     <section class="view" id="view-storage"><div id="storageList"></div></section>
+    <section class="view" id="view-post"><div id="postList"></div></section>
   </main>
 
   <nav class="bottom-nav">
@@ -1416,6 +1429,7 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
     <button class="nav-btn" data-tab="jobs"><span class="ico">▣</span><span>ジョブカード</span></button>
     <button class="nav-btn" data-tab="books"><span class="ico">▥</span><span>知識本</span></button>
     <button class="nav-btn" data-tab="storage"><span class="ico">▱</span><span>その他保管庫</span></button>
+    <button class="nav-btn" data-tab="post"><span class="ico">✉</span><span>ポスト</span></button>
   </nav>
 </div>
 
@@ -1953,6 +1967,128 @@ function safeStoragePath(p){return /^archive\/storage\/(common|azusa|sui|yui|shi
 function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySelector('.kay-storage-files');var seq=(box._seq||0)+1;box._seq=seq;if(!getTok()){box.textContent='接続設定が必要です';return;}box.textContent='読み込み中…';Promise.all([apiGetJson(p.split('/').map(encodeURIComponent).join('/'),null),p.split('/').length===3?apiGetText('share.md').then(function(x){var m=KAY_STORAGE.find(function(it){return it[0]===p.split('/')[2];});return m?indexedDocs(x.text,'その他保管庫・'+m[1],true):[];}).catch(function(){return null;}):Promise.resolve([])]).then(function(result){var r=result[0],links=result[1];if(box._seq!==seq)return;if(!r||!Array.isArray(r.json))throw Error('folder format');var a=r.json.filter(function(x){return x&&x.name!=='.gitkeep'&&safeStoragePath(x.path)&&x.path.slice(0,p.length+1)===p+'/'&&(x.type==='file'||x.type==='dir');});var back=p.split('/').length>3?'<button type="button" class="file-link" data-storage-folder="'+esc(p.slice(0,p.lastIndexOf('/')))+'">← 戻る</button>':'';var linked=(links||[]).map(function(it){return '<button type="button" class="file-link" data-storage-reference="'+esc(it.path)+'">'+esc(it.title)+'</button>';}).join('');if(links===null)linked='<div class="empty">以前の保存資料を取得できませんでした</div>';box.innerHTML=back+(linked+a.map(function(x){return x.type==='dir'?'<button type="button" class="file-link" data-storage-folder="'+esc(x.path)+'">'+esc(x.name)+'</button>':'<button type="button" class="file-link" data-storage-file="'+esc(x.path)+'">'+esc(x.name)+'</button>';}).join('')||'<div class="empty">保管内容なし</div>');}).catch(function(){if(box._seq===seq)box.textContent='取得できませんでした。開き直してください。';});}
 function openStorageFile(p){if(!safeStoragePath(p))return;openPrivateUrl(GH_BLOB+p.split('/').map(encodeURIComponent).join('/'),p.split('/').pop());}
 
+// ポスト：非公開リポジトリ relay/ の手紙を読むだけ。
+var postSeq=0,postFolder='relay',postListing=null,postScroll=0;
+var POST_NAMES={azusa:'梓',sui:'翠',yui:'結',shiori:'栞',kosuke:'幸輔さん'};
+function safePostPath(p){return typeof p==='string'&&/^relay(?:\/|$)/.test(p)&&!p.split('/').some(function(t){return !t||t==='.'||t==='..'||/[?#\\\u0000-\u001f\u007f]/.test(t)||/(vault|secret|token|password|credential|key-vault)/i.test(t);});}
+function postUrl(p){return p.split('/').map(encodeURIComponent).join('/');}
+function postDesc(a,b){return a.name<b.name?1:a.name>b.name?-1:0;}
+function postName(id){return id.split(/[・+,、]/).map(function(x){return Object.prototype.hasOwnProperty.call(POST_NAMES,x)?POST_NAMES[x]:x;}).join('・');}
+function postButton(action,path,cls){var b=document.createElement('button');b.type='button';b.className='file-link'+(cls?' '+cls:'');b.setAttribute('data-post-action',action);if(path)b.setAttribute('data-post-path',path);return b;}
+function postEl(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function postFolderTitle(p){return p==='relay'?'ポスト':'ポスト／'+p.slice(6).split('/').map(function(x){return /^\d{4}-\d{2}$/.test(x)?x.slice(0,4)+'年'+Number(x.slice(5))+'月':x;}).join('／');}
+function postLetterLabel(name){
+  var m=name.match(/^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})_([^_]+?)-to-([^_]+?)_(.+)\.md$/);
+  if(m)return {title:m[6],meta:m[1]+' '+m[2]+':'+m[3]+'　'+postName(m[4])+' → '+postName(m[5])};
+  return {title:name,meta:''};
+}
+function postClear(){postSeq++;postListing=null;postFolder='relay';$('postList').textContent='';}
+function postNoToken(){postClear();$('postList').appendChild(postEl('div','empty','接続設定が必要です'));}
+function postBack(box,isFile){
+  if(isFile||postFolder!=='relay'){
+    var b=postButton(isFile?'back-file':'back-folder','','post-back');
+    b.textContent='← 戻る';box.appendChild(b);
+  }
+}
+function loadPostFolder(p){
+  if(!safePostPath(p))return;
+  if(!getTok()){postNoToken();return;}
+  var box=$('postList'),seq=++postSeq;
+  postFolder=p;postListing=null;box.textContent='';
+  postBack(box,false);
+  box.appendChild(postEl('div','empty','読み込み中…'));
+  scrollTabTop();
+  apiGetJson(postUrl(p),null).then(function(r){
+    if(seq!==postSeq)return;
+    if(!getTok()){postNoToken();return;}
+    if(!r||!Array.isArray(r.json))throw Error('folder format');
+    postListing=r.json;drawPostList();
+  }).catch(function(){
+    if(seq!==postSeq)return;
+    if(!getTok()){postNoToken();return;}
+    box.textContent='';postBack(box,false);
+    var e=postEl('div','empty','取得できませんでした。');
+    var retry=document.createElement('button');retry.type='button';retry.className='mini-btn';retry.setAttribute('data-post-action','retry');retry.textContent='再読み込み';
+    e.appendChild(retry);box.appendChild(e);
+  });
+}
+function drawPostList(){
+  var box=$('postList'),p=postFolder;
+  if(!getTok()){postNoToken();return;}
+  var entries=(postListing||[]).filter(function(x){
+    return x&&typeof x.name==='string'&&typeof x.path==='string'&&safePostPath(x.path)&&x.path===p+'/'+x.name&&
+      (x.type==='dir'||(x.type==='file'&&/\.md$/.test(x.name)));
+  });
+  var rules=entries.filter(function(x){return x.type==='file'&&x.name==='README.md'&&p==='relay';})[0];
+  var files=entries.filter(function(x){return x.type==='file'&&x.name!=='README.md';}).sort(postDesc);
+  var dirs=entries.filter(function(x){return x.type==='dir';}).sort(postDesc);
+  box.textContent='';postBack(box,false);
+  var head=postEl('div','post-head');head.appendChild(postEl('h2','',postFolderTitle(p)));
+  var rulesPath=rules?rules.path:'relay/README.md';
+  if(rules||p!=='relay'){
+    var rb=postButton('file',rulesPath);rb.textContent='決まり';rb.className='mini-btn';head.appendChild(rb);
+  }
+  box.appendChild(head);
+  var list=postEl('div','post-list');
+  files.forEach(function(x){
+    var b=postButton('file',x.path),label=postLetterLabel(x.name);
+    b.appendChild(postEl('span','post-title',label.title));
+    if(label.meta)b.appendChild(postEl('span','post-meta',label.meta));
+    list.appendChild(b);
+  });
+  if(!files.length)list.appendChild(postEl('div','empty','手紙はありません'));
+  if(dirs.length){
+    list.appendChild(postEl('div','post-folder-title','過去の手紙'));
+    dirs.forEach(function(x){
+      var b=postButton('folder',x.path);
+      var title=/^\d{4}-\d{2}$/.test(x.name)?x.name.slice(0,4)+'年'+Number(x.name.slice(5))+'月':x.name;
+      b.appendChild(postEl('span','post-title','▱ '+title));
+      list.appendChild(b);
+    });
+  }
+  box.appendChild(list);
+  if(postListing&&postListing.length>=1000)box.appendChild(postEl('div','empty','このフォルダは表示できる上限に達しています。古い手紙を月ごとのフォルダへ移してください。'));
+}
+function openPostFile(p){
+  if(!safePostPath(p)||!/\.md$/.test(p))return;
+  if(!getTok()){postNoToken();return;}
+  var box=$('postList'),seq=++postSeq;
+  postScroll=window.scrollY||document.documentElement.scrollTop||0;
+  box.textContent='';postBack(box,true);
+  var name=p.split('/').pop(),label=postLetterLabel(name);
+  var head=postEl('div','post-head');
+  var hs=postEl('div');
+  hs.appendChild(postEl('h2','',name==='README.md'?'決まり':label.title));
+  if(label.meta)hs.appendChild(postEl('div','post-meta',label.meta));
+  head.appendChild(hs);box.appendChild(head);
+  var body=postEl('div','post-body md','読み込み中…');box.appendChild(body);
+  scrollTabTop();
+  apiGetText(postUrl(p)).then(function(r){
+    if(seq!==postSeq)return;
+    if(!getTok()){postNoToken();return;}
+    body.innerHTML=r.text?renderMd(r.text):'（本文はありません）';
+    hydrateMedia(body);
+  }).catch(function(){
+    if(seq!==postSeq)return;
+    if(!getTok()){postNoToken();return;}
+    body.textContent='読み込めませんでした。アクセス権限と通信状態を確認してください。';
+  });
+}
+$('postList').addEventListener('click',function(e){
+  var b=e.target.closest('[data-post-action]');
+  if(!b||!$('postList').contains(b))return;
+  var action=b.getAttribute('data-post-action'),p=b.getAttribute('data-post-path');
+  if(action==='file')openPostFile(p);
+  else if(action==='folder')loadPostFolder(p);
+  else if(action==='retry')loadPostFolder(postFolder);
+  else if(action==='back-folder')loadPostFolder(postFolder.slice(0,postFolder.lastIndexOf('/')));
+  else if(action==='back-file'){
+    postSeq++;
+    if(postListing){drawPostList();window.scrollTo(0,postScroll);}
+    else loadPostFolder(postFolder);
+  }
+});
+
 function switchTab(tab, refreshNow) {
   var changed=state.tab!==tab;
   state.tab = tab;
@@ -1969,6 +2105,7 @@ function switchTab(tab, refreshNow) {
   if (tab === 'jobs') loadJobCards();
   if (tab === 'books') refreshBooks();
   if (tab === 'storage') renderStorage();
+  if (tab === 'post') loadPostFolder('relay');
   if (tab === 'now') {
     if(refreshNow)loadNowData(refreshNow==='fresh');
     else renderNow();
@@ -3993,6 +4130,8 @@ function bindUi() {
   $('tokenDoBtn').addEventListener('click', function () {
     clearTok();++state.logReadSeq;state.giji=[];state.gijiStatus='loading';state.gijiPrev=[];state.gijiPrevStatus='loading';++state.listsReadSeq;++state.reqReadSeq;++state.chatReadSeq;state.lists=null;state.listsStatus='loading';state.reqs=[];state.reqsStatus='loading';
     $('tokenConfirmBox').style.display = 'none';
+    postClear();
+    if(state.tab==='post')postNoToken();
     closeAllSheets();
     renderNow();
     showAuthIfNeeded();
@@ -4128,6 +4267,7 @@ function bootData() {
   if (state.tab === 'jobs') loadJobCards();
   if (state.tab === 'books') refreshBooks();
   if (state.tab === 'storage') renderStorage();
+  if (state.tab === 'post') loadPostFolder('relay');
 }
 
 function setupSheets() {
