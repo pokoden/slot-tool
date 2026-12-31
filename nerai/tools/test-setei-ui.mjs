@@ -35,11 +35,13 @@ function env(data, saved = null) {
   const store = new Map();
   if (saved) store.set('nr_sei', JSON.parse(JSON.stringify(saved)));
   const main = { innerHTML: '' };
+  const listeners = {};
+  const document = { addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); } };
   const S = { rows: data };
   let sorted = [];
   const estimates = new Map();
   const sandbox = {
-    console, S, $: id => id === 'main' ? main : null, esc, NC,
+    console, S, document, $: id => id === 'main' ? main : null, esc, NC,
     LS: { get: (k, d) => store.has(k) ? store.get(k) : d, set: (k, v) => store.set(k, JSON.parse(JSON.stringify(v))) },
     NeraiSetei: Object.assign({}, SET, { estimateRow: r => { const e = SET.estimateRow(r); estimates.set(r, e); return e; } }),
     __capture: est => { sorted = est; },
@@ -69,16 +71,26 @@ function env(data, saved = null) {
     const options = [...select[1].matchAll(/<option value="([^"]*)"[^>]*>([\s\S]*?)<\/option>/g)].map(m => ({ value: decode(m[1]), label: decode(m[2]) }));
     return { out, displayed, sorted: sorted.map(x => x.r), est: sorted, count: count ? count[1] : '', options };
   }
-  return { api, S, store, render, aliasCalls: () => aliasCalls };
+  function fire(type, attrs, value = '') {
+    const el = {
+      value,
+      getAttribute: k => Object.prototype.hasOwnProperty.call(attrs, k) ? String(attrs[k]) : null,
+      closest: () => el
+    };
+    for (const fn of listeners[type] || []) fn({ target: el });
+    return render();
+  }
+  return { api, S, store, render, fire, aliasCalls: () => aliasCalls };
 }
 
-const rows = [];
+const allRows = [];
 for (const f of fs.readdirSync(dir).filter(f => /^2026-\d\d\.json$/.test(f)).sort()) {
   const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-  for (const r of NC.rowsFromFile(j)) rows.push(r);
+  for (const r of NC.rowsFromFile(j)) allRows.push(r);
 }
+const rows = allRows.filter(r => SET.TARGET_STORES.includes(r.s));
 assert(rows.length > 0, 'データがない');
-console.log('実データ：' + rows.length + '行');
+console.log('実データ：' + allRows.length + '行（うち対象3店舗 ' + rows.length + '行）');
 const dates = [...new Set(rows.map(r => r.d))].sort();
 const last = dates[dates.length - 1], prev = dates[dates.length - 2];
 const cmp = (a, b) => { a = String(a ?? ''); b = String(b ?? ''); return a < b ? -1 : a > b ? 1 : 0; };
@@ -106,7 +118,7 @@ check('構文チェック：index.html の全インラインスクリプトと�
   return scripts.length + '件';
 });
 
-check('機種名：実データのジャグラーガールズSSを全件そのまま表示', () => {
+check('機種名：対象3店舗の実データのジャグラーガールズSSを全件そのまま表示', () => {
   const girls = rows.filter(r => String(r.m).includes('ジャグラーガールズ'));
   assert(girls.length > 0);
   let n = 0;
@@ -121,7 +133,7 @@ check('機種名：実データのジャグラーガールズSSを全件その�
       assert.equal(d.m, String(r.sorted[k].m));
       assert.equal(d.title, String(r.sorted[k].m));
     });
-    for (const o of r.options.slice(1)) assert.equal(o.label, o.value);
+    r.options.slice(1).forEach((o, j) => { assert.equal(o.value, String(j)); assert([...new Set(r.sorted.map(x => x.m))].includes(o.label)); });
     assert.equal(e.aliasCalls(), 0);
     n += r.displayed.length;
   }
@@ -140,7 +152,7 @@ check('機種名：SSなしのジャグラーガールズをSSと分け、絞り
   const r = e.render({ open: legacy.d + '|' + legacy.s + '|' + legacy.m + '|' + legacy.t });
   assert.deepEqual(r.displayed.map(d => d.m), ['ジャグラーガールズ', 'ジャグラーガールズSS', 'SアイムジャグラーEX-TP']);
   const opts = r.options.slice(1).map(o => [o.value, o.label]);
-  for (const m of [legacy.m, ss.m, other.m]) assert(opts.some(o => o[0] === m && o[1] === m));
+  for (const m of [legacy.m, ss.m, other.m]) assert(opts.some(o => /^\d+$/.test(o[0]) && o[1] === m));
   assert(r.out.includes('推定なし：確率表なし'), 'SSなしの行は確率表なし');
   assert.equal(r.est.find(x => x.r === ss).e.table, 'ジャグラーガールズSS');
   const filtered = e.render({ m: 'ジャグラーガールズ', open: '' });
@@ -326,6 +338,124 @@ check('分析用CSVは300件で切らず全件出力する', () => {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+check('総G・BB・RB：欠損は—、実際の0は0として表示', () => {
+  const b = rows.find(r => r.m === 'ネオアイムジャグラーEX' && SET.estimateRow(r).estimated);
+  const target = [null, undefined, ''];
+  let n = 0;
+  for (const field of ['g', 'bb', 'rb']) {
+    for (const value of [...target, 0, 12]) {
+      const r = { ...b, [field]: value };
+      const d = env([r]).render().displayed[0];
+      const idx = { g: 4, bb: 5, rb: 6 }[field];
+      assert.equal(d.cells[idx], value === 0 ? '0' : value === 12 ? '12' : '—');
+      n++;
+    }
+  }
+  const zero = { ...b, g: 0, bb: 0, rb: 0 };
+  assert.deepEqual(env([zero]).render().displayed[0].cells.slice(4, 8), ['0', '0', '0', 'ゼロ回転']);
+  const missing = allRows.filter(r => SET.TARGET_STORES.includes(r.s) && ['g', 'bb', 'rb'].some(k => r[k] == null || r[k] === ''));
+  for (const r of missing) {
+    const d = env([r]).render().displayed[0];
+    ['g', 'bb', 'rb'].forEach((k, j) => {
+      if (r[k] == null || r[k] === '') assert.equal(d.cells[4 + j], '—');
+    });
+  }
+  return '模擬 ' + n + '通りと全項目0の1行、実データの欠損 ' + missing.length + '行';
+});
+
+check('操作：機種名などの特殊文字を実行コードに埋め込まず、詳細と絞り込みを操作できる', () => {
+  const b = rows[0];
+  const names = [
+    "引用符'と\"引用符",
+    "<img src=x onerror=alert(1)>",
+    "A&B &amp; C",
+    "'\");alert(1);//\\",
+    "<\/script><script>alert(1)<\/script>",
+    "0",
+    ""
+  ];
+  const data = names.map((m, i) => ({ ...b, d: i === 1 ? prev : last, t: String(100 + i), m }));
+  data.push({ ...b, d: prev, s: SET.TARGET_STORES.find(s => s !== b.s), t: '200' });
+  for (let i = 0; i < names.length; i++) {
+    const e = env(data);
+    const r = e.render({ from: prev, to: last });
+    // title 属性の中身は単なる表示用の文字なので除いて、タグ本体を調べる
+    const tags = [...r.out.matchAll(/<[a-z][^>]*?"[^>]*>|<[a-z][^>]*>/gi)].map(x => x[0].replace(/title="[^"]*"/g, ''));
+    assert(tags.every(tag => !/\s(on[a-z]+)\s*=/i.test(tag.replace(/value="[^"]*"/g, ''))), 'インラインイベント属性がある');
+    assert(!r.out.includes('<img') && !r.out.includes('<script'), '未変換のHTMLがある');
+    if (names[i] === '') {
+      const d = r.displayed.find(x => x.t === String(100 + i));
+      assert(d);
+      continue;
+    }
+    const opt = r.options.find(o => o.label === names[i]);
+    assert(opt, '選択肢がない：' + names[i]);
+    assert(/^\d+$/.test(opt.value));
+    const f = e.fire('change', { 'data-sei-change': 'm' }, opt.value);
+    assert.equal(e.api.sei.m, names[i]);
+    assert.equal(f.displayed.length, 1);
+    assert.equal(f.displayed[0].m, names[i]);
+    assert.equal(f.displayed[0].title, names[i]);
+    const opened = e.fire('click', { 'data-sei-action': 'detail', 'data-sei-index': '0' });
+    assert(opened.out.includes('>閉じる</button>'));
+    assert.equal(e.api.sei.open, data[i].d + '|' + data[i].s + '|' + data[i].m + '|' + data[i].t);
+    const closed = e.fire('click', { 'data-sei-action': 'detail', 'data-sei-index': '0' });
+    assert.equal(e.api.sei.open, '');
+    assert(!closed.out.includes('>閉じる</button>'));
+    e.fire('change', { 'data-sei-change': 'm' }, '');
+    assert.equal(e.api.sei.m, '');
+  }
+  const e = env(data);
+  const r = e.render({ from: prev, to: last });
+  const chips = [...r.out.matchAll(/data-sei-action="store" data-sei-index="(-?\d+)">([^<]*)</g)];
+  assert.equal(chips.length, 3);
+  const f = e.fire('click', { 'data-sei-action': 'store', 'data-sei-index': chips[1][1] });
+  assert(f.sorted.length > 0 && f.sorted.every(x => x.s === e.api.sei.st));
+  e.fire('click', { 'data-sei-action': 'store', 'data-sei-index': '-1' });
+  assert.equal(e.api.sei.st, '');
+  e.fire('change', { 'data-sei-change': 'from' }, prev);
+  e.fire('change', { 'data-sei-change': 'to' }, prev);
+  e.fire('change', { 'data-sei-change': 'tai' }, '0200');
+  e.fire('change', { 'data-sei-change': 'so' }, 't+');
+  assert.deepEqual([e.api.sei.from, e.api.sei.to, e.api.sei.tai, e.api.sei.so], [prev, prev, '0200', 't+']);
+  assert.equal(e.render().sorted.length, 1);
+  e.fire('click', { 'data-sei-action': 'latest' });
+  assert.deepEqual([e.api.sei.from, e.api.sei.to], [last, last]);
+  return '特殊文字などを含む機種名 ' + names.length + '種類、詳細の開閉と全フィルター操作';
+});
+
+check('店舗：選択肢・機種一覧・表示行・件数は対象3店舗だけ', () => {
+  const before = JSON.stringify(allRows.filter(r => r.d === last));
+  const data = allRows.filter(r => r.d === last);
+  const expected = data.filter(r => SET.TARGET_STORES.includes(r.s));
+  const e = env(data);
+  const r = e.render();
+  const chips = [...r.out.matchAll(/data-sei-action="store" data-sei-index="(-?\d+)">([^<]*)</g)].map(m => m[2]);
+  assert.deepEqual(chips, ['対象3店舗', '石渡', '五所', '柏']);
+  assert.equal(r.sorted.length, expected.length);
+  assert(r.sorted.every(x => SET.TARGET_STORES.includes(x.s)));
+  assert(r.count.startsWith(expected.length.toLocaleString() + (expected.length > 300 ? '件中300件を表示' : '件（')));
+  const machines = new Set(expected.map(x => String(x.m)));
+  assert.deepEqual(new Set(r.options.slice(1).map(o => o.label)), machines);
+  for (const s of SET.TARGET_STORES) {
+    const f = e.render({ st: s });
+    assert.equal(f.sorted.length, expected.filter(x => x.s === s).length);
+  }
+  for (const s of ['マルハン弘前', 'マルハン弘前安原']) {
+    const saved = env(data, { st: s });
+    const f = saved.render();
+    assert.equal(saved.api.sei.st, '');
+    assert.equal(f.sorted.length, expected.length);
+  }
+  const excluded = { ...data[0], d: '2027-01-01', s: 'マルハン弘前', m: '対象外だけの機種' };
+  const extra = env([...data, excluded]).render();
+  assert.equal(extra.sorted[0].d, last);
+  assert(!extra.out.includes('対象外だけの機種'));
+  assert(SET.estimateRow(excluded).flags.includes('対象外店舗'));
+  assert.equal(JSON.stringify(data), before);
+  return last + '、全店 ' + data.length + '行中、対象 ' + expected.length + '行、除外 ' + (data.length - expected.length) + '行';
+});
+
 check('修正前5542366との差分は設定推定の画面部分だけ', () => {
   const git = args => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
   const old = git(['show', '5542366:nerai/index.html']);
@@ -335,8 +465,17 @@ check('修正前5542366との差分は設定推定の画面部分だけ', () => 
     ...git(['diff', '--name-only', '5542366']).split('\n').filter(Boolean),
     ...git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
   ]);
-  for (const f of changed) assert(['nerai/index.html', 'nerai/tools/test-setei-ui.mjs'].includes(f), '対象外の変更：' + f);
-  return '設定推定の画面外 ' + (section(html).before.length + section(html).after.length) + '文字が一致。core.js・setei.js・CSV出力は変更なし';
+  for (const f of changed) {
+    if (f === 'nerai/setei.js') {
+      // 翠の追加判断で許可されたコメント修正のみ。コメント以外は変更できない。
+      const nl = String.fromCharCode(10);
+      const strip = text => text.split(nl).filter(l => !/^\s*\/\//.test(l)).join(nl);
+      assert.equal(strip(fs.readFileSync(path.join(ROOT, f), 'utf8')), strip(git(['show', '5542366:nerai/setei.js'])), 'setei.js のコメント以外に変更がある');
+      continue;
+    }
+    assert(['nerai/index.html', 'nerai/tools/test-setei-ui.mjs'].includes(f), '対象外の変更：' + f);
+  }
+  return '設定推定の画面外 ' + (section(html).before.length + section(html).after.length) + '文字が一致。core.js・CSV出力は変更なし。setei.js はコメントのみ修正';
 });
 
 console.log('合計：合格 ' + pass + '件、不合格 ' + fail + '件');
