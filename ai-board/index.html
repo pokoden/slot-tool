@@ -2012,8 +2012,8 @@ function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySel
 function openStorageFile(p){if(!safeStoragePath(p))return;openPrivateUrl(GH_BLOB+p.split('/').map(encodeURIComponent).join('/'),p.split('/').pop());}
 
 // ポスト（見本）：非公開リポジトリ relay/ の手紙を読むだけ。画面からは書き込まない。
-var POST_NAMES={azusa:'梓',sui:'翠',yui:'結',shiori:'栞',kosuke:'幸輔'};
-var POST_COLORS={azusa:'#2E3352',sui:'#8f8f8f',yui:'#EEB95C',shiori:'#9DBE9C',kosuke:'#4C9BE8'};
+var POST_NAMES={azusa:'梓',sui:'翠',yui:'結',shiori:'栞',kosuke:'幸輔',akane:'茜',ui:'憂',ai:'愛',yu:'憂'};
+var POST_COLORS={azusa:'#2E3352',sui:'#8f8f8f',yui:'#EEB95C',shiori:'#9DBE9C',kosuke:'#4C9BE8',akane:'#D94A4A',ui:'#F0913A',ai:'#EE82A8',yu:'#F0913A'};
 var POST_GRID=['azusa','sui','yui','shiori'];
 var POST_PAGE=100,POST_POLL_MS=60000,POST_POLL_MAX_MS=600000,POST_WIDE='(min-width: 900px)';
 var POST_COPY_MARK='（Googleドライブから写し：';
@@ -2056,6 +2056,9 @@ function postLetter(path){
   if(b['宛先']){var bt=postIdFromLabel(b['宛先']);if(bt.length)to=bt;}
   if(b['日時']){var bd=b['日時'].match(/(\d{4}-\d{2}-\d{2})(?:[ T　]+(\d{1,2}):(\d{2}))?/);if(bd){date=bd[1];if(bd[2])time=('0'+bd[2]).slice(-2)+':'+bd[3];}}
   if(!f.ok&&!b['差出人'])from='';
+  // 過去の手紙の yu は憂（ui）と同じ扱いにする。手紙そのものは変えない。
+  if(from==='yu')from='ui';
+  to=to.map(function(x){return x==='yu'?'ui':x;});
   var first=String(t||'').replace(/^\uFEFF/,'').split(/\r?\n/).filter(function(l){return l.trim();})[0]||'';
   return {path:path,name:name,ok:f.ok,from:from,to:to,date:date,time:time,subject:f.subject,text:t,loaded:t!=null,failed:!!post.failed[path],copy:first.trim().indexOf(POST_COPY_MARK)===0};
 }
@@ -2227,7 +2230,7 @@ function postBuild(){
   [['time','時系列'],['member','メンバー別'],['grid','4分割（PC）']].forEach(function(m){var b=postBtn('',m[1],{'data-pc':'mode','data-mode':m[0]});if(m[0]==='grid')b.className='pc-grid-only';modes.appendChild(b);});
   bar.appendChild(modes);
   var mem=postEl('div','pc-members');mem.id='postMembers';
-  ['azusa','sui','yui','shiori','kosuke'].forEach(function(id){var b=postBtn('',POST_NAMES[id],{'data-pc':'member','data-member':id});b.style.setProperty('--pc',POST_COLORS[id]);mem.appendChild(b);});
+  ['azusa','sui','yui','shiori','kosuke','akane','ui','ai'].forEach(function(id){var b=postBtn('',POST_NAMES[id],{'data-pc':'member','data-member':id});b.style.setProperty('--pc',POST_COLORS[id]);mem.appendChild(b);});
   bar.appendChild(mem);
   var st=postEl('div','pc-status');st.id='postStatus';bar.appendChild(st);
   var body=postEl('div','pc-body');body.id='postBody';box.appendChild(body);
