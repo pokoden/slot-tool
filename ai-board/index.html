@@ -1375,7 +1375,7 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
       
     </div>
     <div class="top-actions">
-      <button class="req-open-btn" id="openReqBtn">＋ 頼む<span class="draft-dot" id="draftDot" style="display:none"></span></button>
+      <button class="req-open-btn" id="openReqBtn">＋ 依頼<span class="draft-dot" id="draftDot" style="display:none"></span></button>
       <button class="gear-btn" id="openMenuBtn" aria-label="設定メニュー">⚙</button>
     </div>
   </header>
@@ -1494,19 +1494,18 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
   <div class="sheet">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h3>新しく頼む</h3>
+      <h3>新しく依頼する</h3>
       <button class="close-btn" data-close="1" type="button">×</button>
     </div>
-    <label class="field-lab">だれに頼む？</label>
     <div class="btn-row" id="toRow">
       <button type="button" class="pick-btn active" data-to="all">全員</button>
       <button type="button" class="pick-btn" data-to="azusa">梓</button>
-      <button type="button" class="pick-btn" data-to="yui">結</button>
-      <button type="button" class="pick-btn" data-to="ui">憂</button>
-      <button type="button" class="pick-btn" data-to="tsubaki">椿</button>
-      <button type="button" class="pick-btn" data-to="mio">澪</button>
       <button type="button" class="pick-btn" data-to="sui">翠</button>
+      <button type="button" class="pick-btn" data-to="yui">結</button>
       <button type="button" class="pick-btn" data-to="shiori">栞</button>
+      <button type="button" class="pick-btn" data-to="mio">澪</button>
+      <button type="button" class="pick-btn" data-to="tsubaki">椿</button>
+      <button type="button" class="pick-btn" data-to="ui">憂</button>
     </div>
     <div class="route-box" id="routeBox">
       <div class="detail-lab">栞のどちらに頼む？（ふだんは自動）</div>
@@ -1517,15 +1516,6 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
       </div>
     </div>
     <p class="route-note" id="toNote">全員あて（今は梓・結に自動通知されます）</p>
-    <label class="field-lab" for="reqTypeInput">種類</label>
-    <select id="reqTypeInput">
-      <option value="">選ばない</option>
-      <option value="プロンプト作成">プロンプト作成</option>
-      <option value="プロンプト登録">プロンプト登録</option>
-      <option value="服装/表情登録">服装/表情登録</option>
-      <option value="アプリ修正">アプリ修正</option>
-      <option value="相談">相談</option>
-    </select>
     <label class="field-lab" for="reqTitleInput">タイトル</label>
     <input type="text" id="reqTitleInput" placeholder="短くひとことで">
     <label class="field-lab" for="reqBodyInput">内容</label>
@@ -1534,7 +1524,7 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
     <button type="button" class="mini-btn" id="reqFileBtn">画像を選ぶ</button>
     <span class="note-soft" id="reqFileName">選んでいません</span>
     <input type="file" id="reqFiles" accept="image/*" multiple hidden>
-    <button class="submit-btn" id="reqSubmit" type="button">この内容で頼む</button>
+    <button class="submit-btn" id="reqSubmit" type="button">この内容で依頼する</button>
     <button class="sub-action-btn" id="reqClearDraft" type="button">下書きを消す</button>
     <p class="note-soft" id="reqMsg"></p>
   </div>
@@ -3223,11 +3213,12 @@ function markReads() {
   }).then(function () { renderChat(); showToast('既読にしました'); }).catch(function () { showToast('既読を保存できませんでした'); });
 }
 
-var reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: true };
+var reqDraft = { to: 'all', route: 'auto', title: '', body: '', urgent: true };
 function loadDraft() {
   try {
     var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
     if (d && typeof d === 'object') reqDraft = Object.assign(reqDraft, d);
+    delete reqDraft.type;
     reqDraft.urgent = true;
   } catch (e) {}
 }
@@ -3247,7 +3238,6 @@ function syncReqForm() {
   $('toNote').textContent = notes[reqDraft.to] || '';
   $('reqTitleInput').value = reqDraft.title || '';
   $('reqBodyInput').value = reqDraft.body || '';
-  $('reqTypeInput').value = reqDraft.type || '';
   updateDraftDot();
 }
 function compressReqImage(file) {
@@ -3293,14 +3283,14 @@ function submitRequest() {
     var assignee = ['azusa', 'yui', 'ui', 'tsubaki', 'mio'].indexOf(to) >= 0 ? to : 'both';
     var req = {
       id: id, created_at: now.toISOString(), requester: 'kosuke', assignee: assignee,
-      type: reqDraft.type || '', title: title, body: body, images: images,
+      type: '', title: title, body: body, images: images,
       urgent: true, status: 'pending', result_commit: '', error: '', updated_at: now.toISOString()
     };
     if (to !== 'azusa' && to !== 'yui') req.target = to;
     if (to === 'shiori') req.shiori_route = reqDraft.route || 'auto';
     return putBytes('requests/' + id + '.json', new Blob([JSON.stringify(req, null, 2) + '\n'], { type: 'application/json' }), '依頼を追加');
   }).then(function () {
-    reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: true };
+    reqDraft = { to: 'all', route: 'auto', title: '', body: '', urgent: true };
     saveDraft();
     syncReqForm();
     $('reqFiles').value = '';
@@ -4404,9 +4394,8 @@ function bindUi() {
   });
   $('reqTitleInput').addEventListener('input', function () { reqDraft.title = $('reqTitleInput').value; saveDraft(); });
   $('reqBodyInput').addEventListener('input', function () { reqDraft.body = $('reqBodyInput').value; saveDraft(); });
-  $('reqTypeInput').addEventListener('change', function () { reqDraft.type = $('reqTypeInput').value; saveDraft(); });
   $('reqClearDraft').addEventListener('click', function () {
-    reqDraft = { to: 'all', route: 'auto', type: '', title: '', body: '', urgent: true };
+    reqDraft = { to: 'all', route: 'auto', title: '', body: '', urgent: true };
     saveDraft(); syncReqForm(); showToast('下書きを消しました');
   });
   $('reqFileBtn').addEventListener('click', function () { $('reqFiles').click(); });
