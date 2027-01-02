@@ -653,6 +653,8 @@
     margin: 11px 0 5px;
   }
   .btn-row { display: flex; gap: 5px; }
+  #toRow { flex-wrap: wrap; }
+  #toRow .pick-btn { flex: 1 0 21%; }
   .pick-btn {
     flex: 1 1 0;
     min-width: 0;
@@ -1500,6 +1502,9 @@ html.board-active, html.board-active body { height:100%; overflow:hidden; oversc
       <button type="button" class="pick-btn active" data-to="all">全員</button>
       <button type="button" class="pick-btn" data-to="azusa">梓</button>
       <button type="button" class="pick-btn" data-to="yui">結</button>
+      <button type="button" class="pick-btn" data-to="ui">憂</button>
+      <button type="button" class="pick-btn" data-to="ai">愛</button>
+      <button type="button" class="pick-btn" data-to="mio">澪</button>
       <button type="button" class="pick-btn" data-to="sui">翠</button>
       <button type="button" class="pick-btn" data-to="shiori">栞</button>
     </div>
@@ -2465,11 +2470,11 @@ function reqStatusName(st) {
 function reqToName(r) {
   var t = r && r.target;
   if (t) {
-    var base = { all: '全員', azusa: '梓', yui: '結', sui: '翠', shiori: '栞' }[t] || String(t);
+    var base = { all: '全員', azusa: '梓', yui: '結', sui: '翠', shiori: '栞', ui: '憂', ai: '愛', mio: '澪' }[t] || String(t);
     if (t === 'shiori' && r.shiori_route && r.shiori_route !== 'auto') base += '（' + (r.shiori_route === 'app' ? 'アプリ版' : (r.shiori_route === 'api' ? 'API版' : String(r.shiori_route))) + '）';
     return base;
   }
-  return { azusa: '梓', yui: '結', both: '全員', sui: '翠', shiori: '栞', all: '全員' }[r && r.assignee] || '全員';
+  return { azusa: '梓', yui: '結', both: '全員', sui: '翠', shiori: '栞', ui: '憂', ai: '愛', mio: '澪', all: '全員' }[r && r.assignee] || '全員';
 }
 function reqFromName(q) {
   return ({ kosuke: '幸輔さん', azusa: '梓', yui: '結', sui: '翠', shiori: '栞', grokbot: '梓', muse: '結', chatgpt: '翠', gemini: '栞', ui: '憂', ai: '愛', mio: '澪' })[q] || (q ? String(q) : '幸輔さん');
@@ -3238,7 +3243,7 @@ function syncReqForm() {
   document.querySelectorAll('#toRow [data-to]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-to') === reqDraft.to); });
   document.querySelectorAll('#routeRow [data-route]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-route') === reqDraft.route); });
   $('routeBox').style.display = reqDraft.to === 'shiori' ? '' : 'none';
-  var notes = { all: '全員あて（今は梓・結に自動通知されます）', azusa: '梓あて', yui: '結あて', sui: '翠あて（今は梓・結経由で登録します）', shiori: '栞あて（今は梓・結経由で登録します）' };
+  var notes = { all: '全員あて（今は梓・結に自動通知されます）', azusa: '梓あて', yui: '結あて', ui: '憂あて（個別通知）', ai: '愛あて（個別通知）', mio: '澪あて（個別通知）', sui: '翠あて（今は梓・結経由で登録します）', shiori: '栞あて（今は梓・結経由で登録します）' };
   $('toNote').textContent = notes[reqDraft.to] || '';
   $('reqTitleInput').value = reqDraft.title || '';
   $('reqBodyInput').value = reqDraft.body || '';
@@ -3285,7 +3290,7 @@ function submitRequest() {
   $('reqMsg').textContent = '送っています…';
   chain.then(function () {
     var to = reqDraft.to || 'all';
-    var assignee = (to === 'azusa' || to === 'yui') ? to : 'both';
+    var assignee = ['azusa', 'yui', 'ui', 'ai', 'mio'].indexOf(to) >= 0 ? to : 'both';
     var req = {
       id: id, created_at: now.toISOString(), requester: 'kosuke', assignee: assignee,
       type: reqDraft.type || '', title: title, body: body, images: images,
