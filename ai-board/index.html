@@ -266,6 +266,7 @@
   .d-sh { background: #2d5a4c; }
   .d-ui { background: #F0913A; }
   .d-ai { background: #EE82A8; }
+  .d-mio { background: #3BB3C3; }
   .p-label {
     white-space: nowrap;
     overflow: hidden;
@@ -1633,8 +1634,9 @@ var SENDERS = {
   chatgpt: { name: '翠', short: '翠', color: '#C0C0C0', icon: 'data:image/jpeg;base64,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' },
   ui: { name: '憂', short: '憂', color: '#F0913A' },
   ai: { name: '愛', short: '愛', color: '#EE82A8' },
+  mio: { name: '澪', short: '澪', color: '#3BB3C3' },
 };
-var WHO = { kosuke: '幸輔', grokbot: '梓', muse: '結', grok: 'Grok', gemini: '栞', chatgpt: '翠', ui: '憂', ai: '愛' };
+var WHO = { kosuke: '幸輔', grokbot: '梓', muse: '結', grok: 'Grok', gemini: '栞', chatgpt: '翠', ui: '憂', ai: '愛', mio: '澪' };
 var WHO_META = {
   '幸輔さん': { label: '幸', cls: 'd-ko' },
   '幸輔': { label: '幸', cls: 'd-ko' },
@@ -1643,7 +1645,8 @@ var WHO_META = {
   '結': { label: '結', cls: 'd-yu' },
   '栞': { label: '栞', cls: 'd-sh' },
   '憂': { label: '憂', cls: 'd-ui' },
-  '愛': { label: '愛', cls: 'd-ai' }
+  '愛': { label: '愛', cls: 'd-ai' },
+  '澪': { label: '澪', cls: 'd-mio' }
 };
 var state = {
   tab: 'now',
@@ -2012,8 +2015,8 @@ function loadStorageFolder(d,p){if(!safeStoragePath(p))return;var box=d.querySel
 function openStorageFile(p){if(!safeStoragePath(p))return;openPrivateUrl(GH_BLOB+p.split('/').map(encodeURIComponent).join('/'),p.split('/').pop());}
 
 // ポスト（見本）：非公開リポジトリ relay/ の手紙を読むだけ。画面からは書き込まない。
-var POST_NAMES={azusa:'梓',sui:'翠',yui:'結',shiori:'栞',kosuke:'幸輔',akane:'茜',ui:'憂',ai:'愛',yu:'憂'};
-var POST_COLORS={azusa:'#2E3352',sui:'#8f8f8f',yui:'#EEB95C',shiori:'#9DBE9C',kosuke:'#4C9BE8',akane:'#D94A4A',ui:'#F0913A',ai:'#EE82A8',yu:'#F0913A'};
+var POST_NAMES={azusa:'梓',sui:'翠',yui:'結',shiori:'栞',kosuke:'幸輔',akane:'茜',ui:'憂',ai:'愛',yu:'憂',mio:'澪'};
+var POST_COLORS={azusa:'#2E3352',sui:'#8f8f8f',yui:'#EEB95C',shiori:'#9DBE9C',kosuke:'#4C9BE8',akane:'#D94A4A',ui:'#F0913A',ai:'#EE82A8',yu:'#F0913A',mio:'#3BB3C3'};
 var POST_GRID=['azusa','sui','yui','shiori'];
 var POST_PAGE=100,POST_POLL_MS=60000,POST_POLL_MAX_MS=600000,POST_WIDE='(min-width: 900px)';
 var POST_COPY_MARK='（Googleドライブから写し：';
@@ -2230,7 +2233,7 @@ function postBuild(){
   [['time','時系列'],['member','メンバー別'],['grid','4分割（PC）']].forEach(function(m){var b=postBtn('',m[1],{'data-pc':'mode','data-mode':m[0]});if(m[0]==='grid')b.className='pc-grid-only';modes.appendChild(b);});
   bar.appendChild(modes);
   var mem=postEl('div','pc-members');mem.id='postMembers';
-  ['azusa','sui','yui','shiori','kosuke','akane','ui','ai'].forEach(function(id){var b=postBtn('',POST_NAMES[id],{'data-pc':'member','data-member':id});b.style.setProperty('--pc',POST_COLORS[id]);mem.appendChild(b);});
+  ['azusa','sui','yui','shiori','kosuke','akane','ui','ai','mio'].forEach(function(id){var b=postBtn('',POST_NAMES[id],{'data-pc':'member','data-member':id});b.style.setProperty('--pc',POST_COLORS[id]);mem.appendChild(b);});
   bar.appendChild(mem);
   var st=postEl('div','pc-status');st.id='postStatus';bar.appendChild(st);
   var body=postEl('div','pc-body');body.id='postBody';box.appendChild(body);
@@ -2469,7 +2472,7 @@ function reqToName(r) {
   return { azusa: '梓', yui: '結', both: '全員', sui: '翠', shiori: '栞', all: '全員' }[r && r.assignee] || '全員';
 }
 function reqFromName(q) {
-  return ({ kosuke: '幸輔さん', azusa: '梓', yui: '結', sui: '翠', shiori: '栞', grokbot: '梓', muse: '結', chatgpt: '翠', gemini: '栞', ui: '憂', ai: '愛' })[q] || (q ? String(q) : '幸輔さん');
+  return ({ kosuke: '幸輔さん', azusa: '梓', yui: '結', sui: '翠', shiori: '栞', grokbot: '梓', muse: '結', chatgpt: '翠', gemini: '栞', ui: '憂', ai: '愛', mio: '澪' })[q] || (q ? String(q) : '幸輔さん');
 }
 function isOpenReq(r) {
   var st = r.status || 'pending';
@@ -2480,7 +2483,7 @@ function isAlertReq(r) {
 }
 function peopleHtml(raw) {
   var o = parseOwnerSummary(raw);
-  var iconKey = { '梓': 'grokbot', '結': 'muse', '翠': 'chatgpt', '栞': 'gemini', '憂': 'ui', '愛': 'ai' }[o.dot.label];
+  var iconKey = { '梓': 'grokbot', '結': 'muse', '翠': 'chatgpt', '栞': 'gemini', '憂': 'ui', '愛': 'ai', '澪': 'mio' }[o.dot.label];
   var s = iconKey ? SENDERS[iconKey] : null;
   var dot = (s && s.icon)
     ? '<span class="dot char-av" style="border-color:' + s.color + '"><img src="' + s.icon + '" alt="' + esc(o.dot.label) + '"></span>'
@@ -2866,6 +2869,7 @@ function detectSender(s) {
   if (/翠より/.test(t)) return 'chatgpt';
   if (/憂より/.test(t)) return 'ui';
   if (/愛より/.test(t)) return 'ai';
+  if (/澪より/.test(t)) return 'mio';
   return null;
 }
 function hashId(s) { var h = 5381; for (var i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; } return 'm' + (h >>> 0).toString(36); }
@@ -2880,7 +2884,7 @@ function parseMessages(md) {
     var dateKey = '', date = '', time = '', rest = head;
     if (m) { dateKey = m[1] + '-' + m[2] + '-' + m[3]; date = (+m[2]) + '/' + (+m[3]); time = m[4] ? ('0' + m[4]).slice(-2) + ':' + m[5] : ''; rest = (m[6] || '').trim(); }
     var marker = null;
-    var mmk = rest.match(/<!--\s*ai-board-sender:(kosuke|grokbot|grok|muse|gemini|chatgpt|ui|ai)\s*-->/);
+    var mmk = rest.match(/<!--\s*ai-board-sender:(kosuke|grokbot|grok|muse|gemini|chatgpt|ui|ai|mio)\s*-->/);
     if (mmk) { marker = mmk[1]; rest = rest.replace(mmk[0], '').trim(); }
     var ci = rest.search(/：/);
     var sender = marker || detectSender(rest), title = '', name = '';
@@ -3324,6 +3328,7 @@ function whoKey(name) {
   if (/^翠/.test(t)) return 'chatgpt';
   if (/^憂/.test(t)) return 'ui';
   if (/^愛/.test(t)) return 'ai';
+  if (/^澪/.test(t)) return 'mio';
   return null;
 }
 function parseGiji(md) {
